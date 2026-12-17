@@ -2,7 +2,7 @@
 // HTML generator for the "Strona internetowa v2" offer template.
 // Pure function — no side effects, no imports of React/server utilities.
 
-import { buildHtmlDocument, escapeHtml as esc } from './html-shell'
+import { buildHtmlDocument, escapeHtml as esc, safeHref, safeImageSrc } from './html-shell'
 import { withPageBreakAfter } from './section-layout'
 import { mergeWebsiteV2WithDefaults, type WebsiteV2Blocks, type WebsiteV2SectionKey } from './website-v2-blocks'
 
@@ -189,11 +189,12 @@ function renderCover(data: WebsiteV2OfferData, blocks: WebsiteV2Blocks, editorMo
     const c = blocks.cover
     const ci = data.user.companyInfo
     const clientName = c.recipientName.trim() || data.client.company || data.client.name || 'NAZWA FIRMY'
-    const lightLogo = ci?.logoLight || ci?.logo
+    const lightLogo = safeImageSrc(ci?.logoLight || ci?.logo)
     const logoHtml = lightLogo
-        ? `<img src="${esc(lightLogo)}" alt="logo" style="max-width:196px; max-height:78px; object-fit:contain;" />`
+        ? `<img src="${lightLogo}" alt="logo" style="max-width:196px; max-height:78px; object-fit:contain;" />`
         : `<div style="width:196px; height:78px; border:1.5px dashed #BFDBFE; border-radius:10px; display:flex; align-items:center; justify-content:center; font-weight:700; letter-spacing:2px; color:#94A3B8; font-size:13px; background:rgba(255,255,255,0.7);">LOGO</div>`
-    const website = ci?.website ? `<a href="${esc(ci.website)}" style="color:#2563EB; font-weight:600; font-size:14px;">${esc(ci.website.replace(/^https?:\/\//, ''))}</a>` : ''
+    const companyWebsiteHref = safeHref(ci?.website)
+    const website = companyWebsiteHref ? `<a href="${companyWebsiteHref}" style="color:#2563EB; font-weight:600; font-size:14px;">${esc(ci!.website!.replace(/^https?:\/\//, ''))}</a>` : ''
     const priceText = c.priceOverride != null && c.priceOverride > 0
         ? `${c.priceOverride.toLocaleString('pl-PL')} zł ${c.priceType === 'net' ? 'netto' : 'brutto'}`
         : 'do wyceny'
@@ -295,8 +296,9 @@ function renderProblem(blocks: WebsiteV2Blocks, editorMode: boolean): string {
 function renderAbout(data: WebsiteV2OfferData, blocks: WebsiteV2Blocks, editorMode: boolean): string {
     const b = blocks.about
     if (!b.enabled) return ''
-    const logoHtml = data.user.avatar
-        ? `<img src="${esc(data.user.avatar)}" alt="Zdjęcie wykonawcy" style="width:220px; height:220px; object-fit:cover; border-radius:16px;" />`
+    const avatarSrc = safeImageSrc(data.user.avatar)
+    const logoHtml = avatarSrc
+        ? `<img src="${avatarSrc}" alt="Zdjęcie wykonawcy" style="width:220px; height:220px; object-fit:cover; border-radius:16px;" />`
         : `<div style="width:220px; height:220px; background:repeating-linear-gradient(45deg,#EFF6FF,#EFF6FF 11px,#F8FAFC 11px,#F8FAFC 22px); border:1px dashed #BFDBFE; border-radius:16px; display:flex; align-items:center; justify-content:center; color:#94A3B8; font-size:13px; text-align:center;">zdjęcie<br>wykonawcy</div>`
     const inner = `
   <section style="position:relative; background:#FFFFFF; overflow:hidden;">
@@ -367,12 +369,12 @@ function renderPortfolio(blocks: WebsiteV2Blocks, editorMode: boolean, sectionNu
       <div class="work-grid" style="display:grid; grid-template-columns:repeat(3,1fr); gap:24px;">
         ${b.works.map(w => `
         <div style="border:1px solid #E2E8F0; border-radius:12px; overflow:hidden; box-shadow:0 4px 24px rgba(37,99,235,0.08);">
-          ${isUsableImageUrl(w.imageUrl)
-            ? `<img src="${esc(w.imageUrl)}" alt="${esc(w.name)}" onerror="this.style.display='none'" style="display:block;width:100%;height:180px;object-fit:cover;border-bottom:1px solid #E2E8F0;" />`
+          ${isUsableImageUrl(w.imageUrl) && safeImageSrc(w.imageUrl)
+            ? `<img src="${safeImageSrc(w.imageUrl)}" alt="${esc(w.name)}" onerror="this.style.display='none'" style="display:block;width:100%;height:180px;object-fit:cover;border-bottom:1px solid #E2E8F0;" />`
             : `<div style="height:180px; background:repeating-linear-gradient(45deg,#EFF6FF,#EFF6FF 11px,#F8FAFC 11px,#F8FAFC 22px); border-bottom:1px dashed #BFDBFE; display:flex; align-items:center; justify-content:center; color:#94A3B8; font-size:12px;">screenshot realizacji</div>`}
           <div style="padding:16px 18px;">
             <div style="font-weight:600; font-size:15px;">${esc(w.name)}</div>
-            ${w.url && w.url !== '#' ? `<a href="${esc(w.url)}" style="color:#2563EB; font-size:13.5px; font-weight:600;">zobacz stronę</a>` : `<span style="color:#2563EB; font-size:13.5px; font-weight:600;">zobacz stronę</span>`}
+            ${safeHref(w.url) && w.url !== '#' ? `<a href="${safeHref(w.url)}" style="color:#2563EB; font-size:13.5px; font-weight:600;">zobacz stronę</a>` : `<span style="color:#2563EB; font-size:13.5px; font-weight:600;">zobacz stronę</span>`}
           </div>
         </div>`).join('')}
       </div>
@@ -528,7 +530,7 @@ function renderPricing(data: WebsiteV2OfferData, blocks: WebsiteV2Blocks, editor
 
             <div style="height:1px; background:#E2E8F0; margin:28px 0;"></div>
             ${ci?.email
-                ? `<a data-sq-action="accept" href="mailto:${esc(ci.email)}?subject=Akceptuję%20ofertę%20nr%20${encodeURIComponent(data.number)}" style="display:block; text-align:center; background:#2563EB; color:#FFFFFF; font-weight:700; font-size:18px; border-radius:999px; padding:16px; text-decoration:none; letter-spacing:0.5px;">AKCEPTUJĘ OFERTĘ</a>`
+                ? `<a data-sq-action="accept" href="${safeHref(`mailto:${ci.email}?subject=${encodeURIComponent(`Akceptuję ofertę nr ${data.number}`)}`)}" style="display:block; text-align:center; background:#2563EB; color:#FFFFFF; font-weight:700; font-size:18px; border-radius:999px; padding:16px; text-decoration:none; letter-spacing:0.5px;">AKCEPTUJĘ OFERTĘ</a>`
                 : `<div data-sq-action="accept" style="display:block; text-align:center; background:#2563EB; color:#FFFFFF; font-weight:700; font-size:18px; border-radius:999px; padding:16px; letter-spacing:0.5px;">AKCEPTUJĘ OFERTĘ</div>`
             }
             <div style="text-align:center; color:#64748B; font-style:italic; font-size:13.5px; margin-top:12px;">Oferta ważna do ${ph(validDate)}</div>
@@ -588,9 +590,9 @@ function renderFaq(blocks: WebsiteV2Blocks, editorMode: boolean, sectionNum: num
 function renderFooter(data: WebsiteV2OfferData, blocks: WebsiteV2Blocks, editorMode: boolean): string {
     const b = blocks.footer
     const ci = data.user.companyInfo
-    const darkLogo = ci?.logoDark || ci?.logoLight || ci?.logo
+    const darkLogo = safeImageSrc(ci?.logoDark || ci?.logoLight || ci?.logo)
     const logoHtml = darkLogo
-        ? `<img src="${esc(darkLogo)}" alt="logo" style="max-width:160px; max-height:64px; object-fit:contain;" />`
+        ? `<img src="${darkLogo}" alt="logo" style="max-width:160px; max-height:64px; object-fit:contain;" />`
         : `<div style="width:128px; height:52px; border:1.5px dashed #475569; border-radius:10px; display:flex; align-items:center; justify-content:center; font-weight:700; letter-spacing:2px; color:#94A3B8; font-size:13px; margin-bottom:16px;">LOGO</div>`
     const validDate = addDays(data.createdAt, blocks.cover.validityDays ?? 14)
 
@@ -605,9 +607,9 @@ function renderFooter(data: WebsiteV2OfferData, blocks: WebsiteV2Blocks, editorM
         <div>
           <div style="color:#64748B; font-size:12px; letter-spacing:1.5px; text-transform:uppercase; margin-bottom:14px;">Kontakt</div>
           <div style="display:flex; flex-direction:column; gap:8px; font-size:15px;">
-            ${ci?.email ? `<a href="mailto:${esc(ci.email)}" style="color:#FFFFFF;">${esc(ci.email)}</a>` : ''}
-            ${ci?.phone ? `<a href="tel:${esc(ci.phone)}" style="color:#FFFFFF;">${esc(ci.phone)}</a>` : ''}
-            ${ci?.website ? `<a href="${esc(ci.website)}" style="color:#F59E0B; font-weight:600;">${esc(ci.website.replace(/^https?:\/\//, ''))}</a>` : ''}
+            ${ci?.email ? `<a href="${safeHref(`mailto:${ci.email}`)}" style="color:#FFFFFF;">${esc(ci.email)}</a>` : ''}
+            ${ci?.phone ? `<a href="${safeHref(`tel:${ci.phone}`)}" style="color:#FFFFFF;">${esc(ci.phone)}</a>` : ''}
+            ${safeHref(ci?.website) ? `<a href="${safeHref(ci?.website)}" style="color:#F59E0B; font-weight:600;">${esc(ci!.website!.replace(/^https?:\/\//, ''))}</a>` : ''}
           </div>
         </div>
       </div>

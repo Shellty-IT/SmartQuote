@@ -7,7 +7,7 @@ import {
     type ContractServicesBlocks,
     type ContractServicesSectionKey,
 } from './contract-services-blocks'
-import { buildHtmlDocument, buildContractPageRule, escapeHtml as esc } from './html-shell'
+import { buildHtmlDocument, buildContractPageRule, escapeHtml as esc, safeImageSrc } from './html-shell'
 import { withPageBreakAfter } from './section-layout'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -618,9 +618,9 @@ export function buildContractServicesHtml(
         .join('\n')
 
     const h = blocks.header
-    const logoUrl = h.logoDarkUrl || h.logoUrl
+    const logoUrl = safeImageSrc(h.logoDarkUrl || h.logoUrl)
     const logo = logoUrl
-        ? `<img class="c-logo-img" src="${esc(logoUrl)}" alt="Logo firmy" />`
+        ? `<img class="c-logo-img" src="${logoUrl}" alt="Logo firmy" />`
         : '<div class="c-logo-label">LOGO</div>'
     const contractorName = blocks.parties.contractor.firmName || blocks.parties.contractor.representative
     const contractorEmail = blocks.parties.contractor.email

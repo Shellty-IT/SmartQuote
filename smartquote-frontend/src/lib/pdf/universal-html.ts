@@ -2,7 +2,7 @@
 // HTML generator for the "Szablon uniwersalny" offer template.
 // Design: navy #1B3A5C + gold #C9A84C, Outfit Variable font (no external network).
 
-import { buildHtmlDocument, escapeHtml as esc } from './html-shell'
+import { buildHtmlDocument, escapeHtml as esc, safeHref, safeImageSrc } from './html-shell'
 import { formatMoney, priceTypeLabel, resolveHeadlinePrice } from './money'
 import { withPageBreakAfter } from './section-layout'
 import type { UniversalBlocks, UniversalSectionKey } from './universal-blocks'
@@ -43,11 +43,11 @@ function renderCover(blocks: UniversalBlocks, offer: UniversalOfferData, editorM
     const c = blocks.cover
     const offerDate = c.offerDate || offer.offerDate || ''
     const validUntil = c.validUntil || ''
-    const logoUrl = offer.userLogoDarkUrl || offer.userLogoUrl || ''
+    const logoUrl = safeImageSrc(offer.userLogoDarkUrl || offer.userLogoUrl)
     const websiteUrl = c.websiteUrl || offer.userWebsite || ''
 
     const logoImg = logoUrl
-        ? `<img src="${esc(logoUrl)}" alt="Logo" style="max-height:88px;max-width:260px;object-fit:contain;object-position:left top;" />`
+        ? `<img src="${logoUrl}" alt="Logo" style="max-height:88px;max-width:260px;object-fit:contain;object-position:left top;" />`
         : `<span style="font-size:1.35rem;font-weight:700;letter-spacing:.03em;color:#fff;">${esc(c.contractorName)}</span>`
 
     const inner = `
@@ -438,10 +438,10 @@ function renderFooter(
     editorMode: boolean,
 ): string {
     const f = blocks.footer
-    const logoUrl = offer.userLogoDarkUrl || offer.userLogoUrl || ''
+    const logoUrl = safeImageSrc(offer.userLogoDarkUrl || offer.userLogoUrl)
 
     const logoImg = logoUrl
-        ? `<img src="${esc(logoUrl)}" alt="Logo" style="max-height:44px;max-width:140px;object-fit:contain;margin-bottom:10px;" />`
+        ? `<img src="${logoUrl}" alt="Logo" style="max-height:44px;max-width:140px;object-fit:contain;margin-bottom:10px;" />`
         : `<div style="font-size:1.1rem;font-weight:700;color:#fff;margin-bottom:10px;">${esc(offer.userCompanyName || blocks.cover.contractorName)}</div>`
 
     const inner = `
@@ -451,10 +451,10 @@ function renderFooter(
     <h2 style="font-size:2.2rem;font-weight:800;color:#fff;margin:0 0 14px;">${esc(f.ctaTitle)}</h2>
     <p style="font-size:1rem;color:rgba(255,255,255,.9);margin:0 0 32px;">${esc(f.ctaSubtitle)} <strong>${esc(f.responseHours)}h</strong>.</p>
     <div style="display:flex;gap:16px;justify-content:center;flex-wrap:wrap;">
-      <a href="mailto:${esc(f.footerEmail)}" style="background:#1B3A5C;color:#fff;padding:14px 32px;border-radius:8px;font-weight:700;font-size:.9rem;text-decoration:none;display:inline-block;">
+      <a href="${safeHref(`mailto:${f.footerEmail}`)}" style="background:#1B3A5C;color:#fff;padding:14px 32px;border-radius:8px;font-weight:700;font-size:.9rem;text-decoration:none;display:inline-block;">
         Napisz teraz
       </a>
-      <a href="tel:${esc(f.footerPhone)}" style="background:transparent;color:#fff;padding:14px 32px;border-radius:8px;font-weight:700;font-size:.9rem;text-decoration:none;border:2px solid rgba(255,255,255,.8);display:inline-block;">
+      <a href="${safeHref(`tel:${f.footerPhone}`)}" style="background:transparent;color:#fff;padding:14px 32px;border-radius:8px;font-weight:700;font-size:.9rem;text-decoration:none;border:2px solid rgba(255,255,255,.8);display:inline-block;">
         Zadzwoń
       </a>
     </div>
@@ -468,8 +468,8 @@ function renderFooter(
         ${logoImg}
         <p style="font-size:.8rem;color:rgba(255,255,255,.65);line-height:1.6;margin:0 0 16px;">${esc(f.tagline)}</p>
         <div style="display:flex;gap:12px;">
-          ${f.linkedinUrl && f.linkedinUrl !== '#' ? `<a href="${esc(f.linkedinUrl)}" style="font-size:.75rem;color:rgba(255,255,255,.55);text-decoration:none;">LinkedIn</a>` : ''}
-          ${f.githubUrl && f.githubUrl !== '#' ? `<a href="${esc(f.githubUrl)}" style="font-size:.75rem;color:rgba(255,255,255,.55);text-decoration:none;">GitHub</a>` : ''}
+          ${safeHref(f.linkedinUrl) && f.linkedinUrl !== '#' ? `<a href="${safeHref(f.linkedinUrl)}" style="font-size:.75rem;color:rgba(255,255,255,.55);text-decoration:none;">LinkedIn</a>` : ''}
+          ${safeHref(f.githubUrl) && f.githubUrl !== '#' ? `<a href="${safeHref(f.githubUrl)}" style="font-size:.75rem;color:rgba(255,255,255,.55);text-decoration:none;">GitHub</a>` : ''}
         </div>
       </div>
       <!-- col 2: contact -->

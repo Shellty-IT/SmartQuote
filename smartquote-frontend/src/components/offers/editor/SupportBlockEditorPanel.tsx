@@ -2,10 +2,12 @@
 // Side panel: per-block editor + section manager for the "Wsparcie" template.
 'use client'
 
+import { createSectionActions } from '@/lib/section-actions'
+
 import { useState } from 'react'
 import { X, ChevronUp, ChevronDown, Eye, EyeOff, Layers } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import type { SupportBlocks, SupportPageBreakKey, SupportSectionKey } from '@/lib/pdf/support-blocks'
+import type { SupportBlocks, SupportSectionKey } from '@/lib/pdf/support-blocks'
 import type { OfferContext } from './block-editors'
 import {
     CoverEditorSupport,
@@ -63,34 +65,7 @@ export function SupportSectionManagerPanel({ blocks, onChange, onClose }: Suppor
     const removed = ALL_SECTIONS.filter(s => !active.includes(s))
     const pageBreakAfter = blocks.pageBreakAfter ?? []
 
-    const move = (i: number, dir: -1 | 1) => {
-        const next = [...active]
-        const j = i + dir
-        if (j < 0 || j >= next.length) return
-        ;[next[i], next[j]] = [next[j], next[i]]
-        onChange({ ...blocks, sections: next })
-    }
-
-    const remove = (key: SupportSectionKey) => {
-        onChange({
-            ...blocks,
-            sections: active.filter(s => s !== key),
-            pageBreakAfter: pageBreakAfter.filter(s => s !== key),
-        })
-    }
-
-    const restore = (key: SupportSectionKey) => {
-        onChange({ ...blocks, sections: [...active, key] })
-    }
-
-    const togglePageBreakAfter = (key: SupportPageBreakKey) => {
-        onChange({
-            ...blocks,
-            pageBreakAfter: pageBreakAfter.includes(key)
-                ? pageBreakAfter.filter(s => s !== key)
-                : [...pageBreakAfter, key],
-        })
-    }
+    const { move, remove, restore, togglePageBreakAfter } = createSectionActions(blocks, onChange)
 
     return (
         <div className="flex h-full flex-col">

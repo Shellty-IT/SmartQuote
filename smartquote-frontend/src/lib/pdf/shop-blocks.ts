@@ -3,6 +3,8 @@
 
 // ── Sub-types ─────────────────────────────────────────────────────────────────
 
+import { filterValidKeys, mergeBlock } from './block-merge'
+
 export interface ShopScopeItem {
     icon: string
     title: string
@@ -323,6 +325,9 @@ export function buildDefaultShopBlocks(): ShopBlocks {
     }
 }
 
+const validSet = new Set<string>(ALL_SHOP_SECTION_KEYS)
+const validPageBreakSet = new Set<string>(['cover', ...ALL_SHOP_SECTION_KEYS])
+
 /** Merge saved blocks (from DB) with current defaults — ensures new fields always have values */
 export function mergeShopWithDefaults(
     saved: Partial<ShopBlocks> | null | undefined,
@@ -330,58 +335,19 @@ export function mergeShopWithDefaults(
     const defaults = buildDefaultShopBlocks()
     if (!saved) return defaults
 
-    const validSet = new Set<string>(ALL_SHOP_SECTION_KEYS)
-    const validPageBreakSet = new Set<string>(['cover', ...ALL_SHOP_SECTION_KEYS])
-    const filterValid = (arr: ShopSectionKey[]) => arr.filter((k) => validSet.has(k))
-    const filterValidPageBreak = (arr: ShopPageBreakKey[]) => arr.filter((k) => validPageBreakSet.has(k))
-
     return {
         version: 1,
-        sections: Array.isArray(saved.sections) ? filterValid(saved.sections) : defaults.sections,
-        pageBreakAfter: Array.isArray(saved.pageBreakAfter) ? filterValidPageBreak(saved.pageBreakAfter) : defaults.pageBreakAfter,
+        sections: filterValidKeys(saved.sections, defaults.sections, validSet),
+        pageBreakAfter: filterValidKeys(saved.pageBreakAfter, defaults.pageBreakAfter, validPageBreakSet),
         cover: { ...defaults.cover, ...saved.cover },
         footer: { ...defaults.footer, ...saved.footer },
-        summary: {
-            ...defaults.summary,
-            ...saved.summary,
-            columns: saved.summary?.columns ?? defaults.summary.columns,
-        },
-        scope: {
-            ...defaults.scope,
-            ...saved.scope,
-            items: saved.scope?.items ?? defaults.scope.items,
-        },
-        platforms: {
-            ...defaults.platforms,
-            ...saved.platforms,
-            options: saved.platforms?.options ?? defaults.platforms.options,
-        },
-        timeline: {
-            ...defaults.timeline,
-            ...saved.timeline,
-            steps: saved.timeline?.steps ?? defaults.timeline.steps,
-        },
-        pricing: {
-            ...defaults.pricing,
-            ...saved.pricing,
-            items: saved.pricing?.items ?? defaults.pricing.items,
-            extras: saved.pricing?.extras ?? defaults.pricing.extras,
-            paymentSchedule: saved.pricing?.paymentSchedule ?? defaults.pricing.paymentSchedule,
-        },
-        techStack: {
-            ...defaults.techStack,
-            ...saved.techStack,
-            tags: saved.techStack?.tags ?? defaults.techStack.tags,
-        },
-        warranty: {
-            ...defaults.warranty,
-            ...saved.warranty,
-            items: saved.warranty?.items ?? defaults.warranty.items,
-        },
-        about: {
-            ...defaults.about,
-            ...saved.about,
-            stats: saved.about?.stats ?? defaults.about.stats,
-        },
+        summary: mergeBlock(defaults.summary, saved.summary, ['columns']),
+        scope: mergeBlock(defaults.scope, saved.scope, ['items']),
+        platforms: mergeBlock(defaults.platforms, saved.platforms, ['options']),
+        timeline: mergeBlock(defaults.timeline, saved.timeline, ['steps']),
+        pricing: mergeBlock(defaults.pricing, saved.pricing, ['items', 'extras', 'paymentSchedule']),
+        techStack: mergeBlock(defaults.techStack, saved.techStack, ['tags']),
+        warranty: mergeBlock(defaults.warranty, saved.warranty, ['items']),
+        about: mergeBlock(defaults.about, saved.about, ['stats']),
     }
 }

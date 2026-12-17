@@ -3,9 +3,11 @@
 // Also exports ShopSectionManagerPanel for reorder / show-hide / move / restore sections.
 'use client'
 
+import { createSectionActions } from '@/lib/section-actions'
+
 import { useState, useCallback } from 'react'
 import { X, ArrowUp, ArrowDown, Eye, EyeOff, Trash2, Plus } from 'lucide-react'
-import type { ShopBlocks, ShopPageBreakKey, ShopSectionKey } from '@/lib/pdf/shop-blocks'
+import type { ShopBlocks, ShopSectionKey } from '@/lib/pdf/shop-blocks'
 import { ALL_SHOP_SECTION_KEYS } from '@/lib/pdf/shop-blocks'
 import {
     CoverEditor,
@@ -144,38 +146,11 @@ export function ShopSectionManagerPanel({ blocks, onSave, onClose }: ShopSection
     const removedSections = ALL_SHOP_SECTION_KEYS.filter((k) => !activeSections.includes(k))
     const pageBreakAfter = draft.pageBreakAfter ?? []
 
-    const move = (idx: number, dir: -1 | 1) => {
-        const arr = [...activeSections]
-        const target = idx + dir
-        if (target < 0 || target >= arr.length) return
-        ;[arr[idx], arr[target]] = [arr[target], arr[idx]]
-        setDraft({ ...draft, sections: arr })
-    }
+    const { move, remove: removeSection, restore: addSection, togglePageBreakAfter } = createSectionActions(draft, setDraft)
 
     const toggleEnabled = (key: ShopSectionKey) => {
         const section = draft[key] as { enabled: boolean }
         setDraft({ ...draft, [key]: { ...section, enabled: !section.enabled } })
-    }
-
-    const togglePageBreakAfter = (key: ShopPageBreakKey) => {
-        setDraft({
-            ...draft,
-            pageBreakAfter: pageBreakAfter.includes(key)
-                ? pageBreakAfter.filter((k) => k !== key)
-                : [...pageBreakAfter, key],
-        })
-    }
-
-    const removeSection = (key: ShopSectionKey) => {
-        setDraft({
-            ...draft,
-            sections: activeSections.filter((k) => k !== key),
-            pageBreakAfter: pageBreakAfter.filter((k) => k !== key),
-        })
-    }
-
-    const addSection = (key: ShopSectionKey) => {
-        setDraft({ ...draft, sections: [...activeSections, key] })
     }
 
     const isEnabled = (key: ShopSectionKey) => {

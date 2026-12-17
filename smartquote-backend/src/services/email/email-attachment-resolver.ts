@@ -2,6 +2,7 @@
 import nodemailer from 'nodemailer';
 import { pdfService } from '../pdf/index';
 import { mapToPDFUser, mapToPDFClient } from '../pdf/data-mapper';
+import { safePdfFilename } from '../pdf/helpers';
 import { offersRepository } from '../../repositories/offers.repository';
 import { contractsRepository } from '../../repositories/contracts.repository';
 import { emailComposerRepository } from '../../repositories/email-composer.repository';
@@ -73,7 +74,7 @@ async function generateOfferPDFBuffer(offerId: string, userId: string): Promise<
     } as Parameters<typeof pdfService.generateOfferPDF>[0]);
 
     return {
-        filename: `Oferta_${offer.number.replace(/\//g, '-')}.pdf`,
+        filename: safePdfFilename(`Oferta_${offer.number}.pdf`),
         content: pdfBuffer,
         contentType: 'application/pdf',
     };
@@ -99,7 +100,7 @@ async function generateContractPDFBuffer(contractId: string, userId: string): Pr
     } as Parameters<typeof pdfService.generateContractPDF>[0]);
 
     return {
-        filename: `Umowa_${contract.number.replace(/\//g, '-')}.pdf`,
+        filename: safePdfFilename(`Umowa_${contract.number}.pdf`),
         content: pdfBuffer,
         contentType: 'application/pdf',
     };

@@ -3,7 +3,7 @@
 // Used by: Puppeteer PDF route + HTML preview route.
 
 import { mergeShopWithDefaults, type ShopBlocks, type ShopSectionKey } from './shop-blocks'
-import { buildHtmlDocument, escapeHtml as esc } from './html-shell'
+import { buildHtmlDocument, escapeHtml as esc, safeImageSrc } from './html-shell'
 import { withPageBreakAfter } from './section-layout'
 
 export interface ShopOfferData {
@@ -317,9 +317,9 @@ a { color: inherit; text-decoration: none; }
 
 function renderCover(data: ShopOfferData, blocks: ShopBlocks, editorMode: boolean): string {
     const co = data.user?.companyInfo
-    const logo = co?.logoDark || co?.logoLight || co?.logo
+    const logo = safeImageSrc(co?.logoDark || co?.logoLight || co?.logo)
     const logoHtml = logo
-        ? `<img src="${esc(logo)}" alt="logo" />`
+        ? `<img src="${logo}" alt="logo" />`
         : `<span style="font-size:10px;font-weight:800;letter-spacing:1px;color:#F4A261;">LOGO</span>`
     const website = co?.website ?? ''
     const clientDisplay = data.client.company || data.client.name
@@ -640,9 +640,9 @@ function renderAbout(data: ShopOfferData, blocks: ShopBlocks, editorMode: boolea
 
 function renderFooter(data: ShopOfferData, blocks: ShopBlocks, editorMode: boolean): string {
     const co = data.user?.companyInfo
-    const logo = co?.logoDark || co?.logoLight || co?.logo
+    const logo = safeImageSrc(co?.logoDark || co?.logoLight || co?.logo)
     const logoHtml = logo
-        ? `<img src="${esc(logo)}" alt="logo" />`
+        ? `<img src="${logo}" alt="logo" />`
         : `<span style="font-size:10px;font-weight:800;letter-spacing:1px;color:#F4A261;">LOGO</span>`
     const website = co?.website ?? ''
     const email = co?.email ?? data.user?.email ?? ''

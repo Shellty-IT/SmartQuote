@@ -2,7 +2,7 @@
 // HTML generator for the "Aplikacja mobilna - domyślny" offer template.
 // Design: teal #0D9488 + orange #F97316, Outfit font, clean B2C-friendly layout.
 
-import { buildHtmlDocument, escapeHtml as esc } from './html-shell'
+import { buildHtmlDocument, escapeHtml as esc, safeHref, safeImageSrc } from './html-shell'
 import { resolveHeadlinePrice } from './money'
 import { withPageBreakAfter } from './section-layout'
 import {
@@ -64,7 +64,7 @@ function renderCover(
     const promises = b.promises.map(p => `
         <div class="promise-item">
             <span class="promise-check">${checkIcon('#FFFFFF', 10)}</span>
-            <span>${p}</span>
+            <span>${esc(p)}</span>
         </div>
     `).join('')
 
@@ -76,8 +76,8 @@ function renderCover(
             <h1 class="cover-title">${esc(b.projectName)}</h1>
             <p class="cover-subtitle">${esc(b.subtitlePrefix)} <strong>${esc(b.clientName || offer.clientName || 'Twojej firmy')}</strong></p>
             <div class="cover-meta">
-                ${offer.offerNumber ? `<span class="meta-pill">Nr: ${offer.offerNumber}</span>` : ''}
-                ${offer.offerDate ? `<span class="meta-pill">Data: ${offer.offerDate}</span>` : ''}
+                ${offer.offerNumber ? `<span class="meta-pill">Nr: ${esc(offer.offerNumber)}</span>` : ''}
+                ${offer.offerDate ? `<span class="meta-pill">Data: ${esc(offer.offerDate)}</span>` : ''}
             </div>
             <div class="cover-highlights">
                 <div class="highlight-card">
@@ -134,33 +134,33 @@ function renderChecklist(
         <div class="check-item">
             <span class="check-icon">${checkIcon('#FFFFFF', 12)}</span>
             <div>
-                <div class="check-title">${item.title}</div>
-                <div class="check-desc">${item.description}</div>
+                <div class="check-title">${esc(item.title)}</div>
+                <div class="check-desc">${esc(item.description)}</div>
             </div>
         </div>
     `).join('')
 
     const options = b.options.map(opt => `
         <div class="option-card">
-            <span class="option-emoji">${opt.emoji}</span>
-            <div class="option-label">${opt.label}</div>
-            <div class="option-price">+${opt.price} zł</div>
+            <span class="option-emoji">${esc(opt.emoji)}</span>
+            <div class="option-label">${esc(opt.label)}</div>
+            <div class="option-price">+${esc(opt.price)} zł</div>
         </div>
     `).join('')
 
     const inner = `
 <section class="section">
     <div class="section-header">
-        <h2 class="section-title">${b.sectionTitle}</h2>
-        <p class="section-lead">${b.sectionLead}</p>
+        <h2 class="section-title">${esc(b.sectionTitle)}</h2>
+        <p class="section-lead">${esc(b.sectionLead)}</p>
     </div>
     <div class="check-grid">
         ${items}
     </div>
-    ${b.infoBoxText ? `<div class="info-box">${b.infoBoxText}</div>` : ''}
+    ${b.infoBoxText ? `<div class="info-box">${esc(b.infoBoxText)}</div>` : ''}
     <div class="options-block">
-        <h3 class="options-title">${b.optionsTitle}</h3>
-        <p class="options-lead">${b.optionsLead}</p>
+        <h3 class="options-title">${esc(b.optionsTitle)}</h3>
+        <p class="options-lead">${esc(b.optionsLead)}</p>
         <div class="options-grid">
             ${options}
         </div>
@@ -173,17 +173,17 @@ function renderChecklist(
 
 function renderTechCard(card: MobileSimpleBlocks['tech']['cardA'], isAccent: boolean): string {
     const proColor = isAccent ? '#F97316' : '#0D9488'
-    const pros = card.pros.map(p => `<li style="display:flex; align-items:center; gap:8px;">${checkIcon(proColor)}${p}</li>`).join('')
+    const pros = card.pros.map(p => `<li style="display:flex; align-items:center; gap:8px;">${checkIcon(proColor)}${esc(p)}</li>`).join('')
     const badgeClass = card.badgeVariant === 'accent' ? 'badge-accent' : 'badge-primary'
     return `
 <div class="tech-card ${isAccent ? 'tech-card-accent' : ''}">
     <div class="tech-card-top">
-        <span class="tech-icon">${card.icon}</span>
-        <span class="tech-badge ${badgeClass}">${card.badge}</span>
+        <span class="tech-icon">${esc(card.icon)}</span>
+        <span class="tech-badge ${badgeClass}">${esc(card.badge)}</span>
     </div>
-    <h3 class="tech-card-title">${card.title}</h3>
-    <p class="tech-tagline">${card.tagline}</p>
-    <p class="tech-desc">${card.description}</p>
+    <h3 class="tech-card-title">${esc(card.title)}</h3>
+    <p class="tech-tagline">${esc(card.tagline)}</p>
+    <p class="tech-desc">${esc(card.description)}</p>
     <ul class="tech-pros">
         ${pros}
     </ul>
@@ -197,8 +197,8 @@ function renderTech(
     const inner = `
 <section class="section section-alt">
     <div class="section-header">
-        <h2 class="section-title">${b.sectionTitle}</h2>
-        <p class="section-lead">${b.sectionLead}</p>
+        <h2 class="section-title">${esc(b.sectionTitle)}</h2>
+        <p class="section-lead">${esc(b.sectionLead)}</p>
     </div>
     <div class="tech-grid">
         ${renderTechCard(b.cardA, false)}
@@ -207,7 +207,7 @@ function renderTech(
     <div class="tech-alternative">
         <div class="alt-dashed">
             <span class="alt-emoji">💬</span>
-            <p>${b.alternativeText}</p>
+            <p>${esc(b.alternativeText)}</p>
         </div>
     </div>
 </section>`
@@ -225,18 +225,18 @@ function renderProcess(
         <div class="step">
             <div class="step-circle">${i + 1}</div>
             <div class="step-body">
-                <div class="step-title">${step.title}</div>
-                <div class="step-desc">${step.description}</div>
+                <div class="step-title">${esc(step.title)}</div>
+                <div class="step-desc">${esc(step.description)}</div>
             </div>
         </div>
     `).join('')
 
-    const includes = b.priceIncludes.map(item => `<li style="display:flex; align-items:center; gap:8px;">${checkIcon('#FFFFFF', 10)}${item}</li>`).join('')
+    const includes = b.priceIncludes.map(item => `<li style="display:flex; align-items:center; gap:8px;">${checkIcon('#FFFFFF', 10)}${esc(item)}</li>`).join('')
 
     const guarantees = b.guarantees.map(g => `
         <div class="guarantee-card">
-            <span class="guarantee-emoji">${g.emoji}</span>
-            <span class="guarantee-label">${g.label}</span>
+            <span class="guarantee-emoji">${esc(g.emoji)}</span>
+            <span class="guarantee-label">${esc(g.label)}</span>
         </div>
     `).join('')
 
@@ -257,35 +257,35 @@ function renderProcess(
 <section class="section process-section">
     <div class="process-layout">
         <div class="process-left">
-            <h2 class="section-title">${b.processTitle}</h2>
+            <h2 class="section-title">${esc(b.processTitle)}</h2>
             <div class="steps">
                 ${steps}
             </div>
-            ${b.timelineNote ? `<p class="timeline-note">${b.timelineNote}</p>` : ''}
+            ${b.timelineNote ? `<p class="timeline-note">${esc(b.timelineNote)}</p>` : ''}
         </div>
         <div class="process-right">
             <div class="price-card">
                 <div class="price-card-header">Twoja inwestycja</div>
-                <div class="price-big">${displayPrice} <span class="price-currency">zł</span></div>
-                <div class="price-suffix">${resolvedPrice.label}</div>
+                <div class="price-big">${esc(displayPrice)} <span class="price-currency">zł</span></div>
+                <div class="price-suffix">${esc(resolvedPrice.label)}</div>
                 <ul class="price-includes">
                     ${includes}
                 </ul>
                 <div class="payment-schedule">
                     <div class="payment-label">Harmonogram płatności</div>
                     <div class="payment-row">
-                        <span class="payment-percent">${b.payment1Percent}%</span>
+                        <span class="payment-percent">${esc(b.payment1Percent)}%</span>
                         <span class="payment-desc">Na start</span>
-                        <span class="payment-amount">${b.payment1Amount} zł</span>
+                        <span class="payment-amount">${esc(b.payment1Amount)} zł</span>
                     </div>
                     <div class="payment-divider"></div>
                     <div class="payment-row">
-                        <span class="payment-percent">${b.payment2Percent}%</span>
+                        <span class="payment-percent">${esc(b.payment2Percent)}%</span>
                         <span class="payment-desc">Po wdrożeniu</span>
-                        <span class="payment-amount">${b.payment2Amount} zł</span>
+                        <span class="payment-amount">${esc(b.payment2Amount)} zł</span>
                     </div>
                 </div>
-                ${b.validUntil ? `<div class="price-validity">Oferta ważna do: <strong>${b.validUntil}</strong></div>` : ''}
+                ${b.validUntil ? `<div class="price-validity">Oferta ważna do: <strong>${esc(b.validUntil)}</strong></div>` : ''}
                 <div class="price-cta">Porozmawiajmy!</div>
             </div>
         </div>
@@ -305,29 +305,37 @@ function renderFooter(
     editorMode: boolean,
 ): string {
     const companyName = offer.userCompanyName || ''
+    const logoSrc = safeImageSrc(offer.userLogoDarkUrl || offer.userLogoUrl)
+    const websiteHref = safeHref(b.websiteUrl)
+    const linkedinHref = safeHref(b.linkedinUrl)
+    const githubHref = safeHref(b.githubUrl)
+    const contactEmailHref = safeHref(b.contactEmail ? `mailto:${b.contactEmail}` : '')
+    const contactPhoneHref = safeHref(b.contactPhone ? `tel:${b.contactPhone.replace(/\s/g, '')}` : '')
+    const userEmailHref = safeHref(offer.userEmail ? `mailto:${offer.userEmail}` : '')
+    const userPhoneHref = safeHref(offer.userPhone ? `tel:${offer.userPhone.replace(/\s/g, '')}` : '')
     const inner = `
 <footer class="footer pdf-full-bleed">
     <div class="footer-inner">
         <div class="footer-left">
-            ${offer.userLogoDarkUrl || offer.userLogoUrl ? `<img src="${offer.userLogoDarkUrl || offer.userLogoUrl}" class="footer-logo" alt="Logo" />` : ''}
-            ${companyName ? `<div class="footer-company">${companyName}</div>` : ''}
-            <p class="footer-tagline">${b.tagline}</p>
+            ${logoSrc ? `<img src="${logoSrc}" class="footer-logo" alt="Logo" />` : ''}
+            ${companyName ? `<div class="footer-company">${esc(companyName)}</div>` : ''}
+            <p class="footer-tagline">${esc(b.tagline)}</p>
             <div class="footer-links">
-                ${b.websiteUrl ? `<a href="${b.websiteUrl}" class="footer-link">${b.websiteUrl}</a>` : ''}
-                ${b.linkedinUrl && b.linkedinUrl !== '#' ? `<a href="${b.linkedinUrl}" class="footer-link">LinkedIn</a>` : ''}
-                ${b.githubUrl && b.githubUrl !== '#' ? `<a href="${b.githubUrl}" class="footer-link">GitHub</a>` : ''}
+                ${websiteHref ? `<a href="${websiteHref}" class="footer-link">${esc(b.websiteUrl)}</a>` : ''}
+                ${linkedinHref && b.linkedinUrl !== '#' ? `<a href="${linkedinHref}" class="footer-link">LinkedIn</a>` : ''}
+                ${githubHref && b.githubUrl !== '#' ? `<a href="${githubHref}" class="footer-link">GitHub</a>` : ''}
             </div>
         </div>
         <div class="footer-right">
             <div class="footer-contact-title">Kontakt</div>
-            ${b.contactEmail ? `<a href="mailto:${b.contactEmail}" class="footer-contact">${b.contactEmail}</a>` : ''}
-            ${b.contactPhone ? `<a href="tel:${b.contactPhone.replace(/\s/g, '')}" class="footer-contact">${b.contactPhone}</a>` : ''}
-            ${offer.userEmail ? `<a href="mailto:${offer.userEmail}" class="footer-contact">${offer.userEmail}</a>` : ''}
-            ${offer.userPhone ? `<a href="tel:${offer.userPhone.replace(/\s/g, '')}" class="footer-contact">${offer.userPhone}</a>` : ''}
+            ${contactEmailHref ? `<a href="${contactEmailHref}" class="footer-contact">${esc(b.contactEmail)}</a>` : ''}
+            ${contactPhoneHref ? `<a href="${contactPhoneHref}" class="footer-contact">${esc(b.contactPhone)}</a>` : ''}
+            ${userEmailHref ? `<a href="${userEmailHref}" class="footer-contact">${esc(offer.userEmail)}</a>` : ''}
+            ${userPhoneHref ? `<a href="${userPhoneHref}" class="footer-contact">${esc(offer.userPhone)}</a>` : ''}
         </div>
     </div>
     <div class="footer-bar">
-        <span>${companyName || 'SmartQuote'} • Oferta wygenerowana w SmartQuote</span>
+        <span>${esc(companyName || 'SmartQuote')} • Oferta wygenerowana w SmartQuote</span>
     </div>
 </footer>`
     return editorWrap(editorMode, 'footer', inner)

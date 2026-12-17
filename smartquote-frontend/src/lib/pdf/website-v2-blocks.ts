@@ -1,6 +1,8 @@
 // src/lib/pdf/website-v2-blocks.ts
 // Block type definitions for the "Strona internetowa v2" offer template.
 
+import { filterValidKeys } from './block-merge'
+
 export type WebsiteV2SectionKey =
     | 'problem'
     | 'about'
@@ -316,12 +318,8 @@ export function mergeWebsiteV2WithDefaults(
 
     return {
         version: 1,
-        sections: Array.isArray(saved.sections)
-            ? (saved.sections.filter((s) => VALID_SECTIONS.has(s)) as WebsiteV2SectionKey[])
-            : defaults.sections,
-        pageBreakAfter: Array.isArray(saved.pageBreakAfter)
-            ? (saved.pageBreakAfter.filter((s) => VALID_PAGE_BREAK_KEYS.has(s)) as WebsiteV2PageBreakKey[])
-            : defaults.pageBreakAfter,
+        sections: filterValidKeys(saved.sections, defaults.sections, VALID_SECTIONS),
+        pageBreakAfter: filterValidKeys(saved.pageBreakAfter, defaults.pageBreakAfter, VALID_PAGE_BREAK_KEYS),
         cover: {
             ...defaults.cover,
             ...(saved.cover ?? {}),

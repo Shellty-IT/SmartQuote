@@ -2,6 +2,8 @@
 // Block types and defaults for the "Aplikacja mobilna - domyślny" offer template.
 // Design: teal #0D9488 + orange #F97316, clean Nunito-style layout.
 
+import { filterValidKeys } from './block-merge'
+
 export type MobileSimpleSectionKey = 'checklist' | 'tech' | 'process'
 export type MobileSimplePageBreakKey = 'cover' | MobileSimpleSectionKey
 
@@ -239,12 +241,8 @@ export function mergeMobileSimpleWithDefaults(saved: Partial<MobileSimpleBlocks>
     const defaults = buildDefaultMobileSimpleBlocks()
     return {
         version: 1,
-        sections: Array.isArray(saved.sections)
-            ? (saved.sections as string[]).filter((k): k is MobileSimpleSectionKey => VALID_SECTIONS.has(k as MobileSimpleSectionKey))
-            : defaults.sections,
-        pageBreakAfter: Array.isArray(saved.pageBreakAfter)
-            ? (saved.pageBreakAfter as string[]).filter((k): k is MobileSimplePageBreakKey => VALID_PAGE_BREAK_KEYS.has(k as MobileSimplePageBreakKey))
-            : defaults.pageBreakAfter,
+        sections: filterValidKeys(saved.sections, defaults.sections, VALID_SECTIONS),
+        pageBreakAfter: filterValidKeys(saved.pageBreakAfter, defaults.pageBreakAfter, VALID_PAGE_BREAK_KEYS),
         cover: { ...defaults.cover, ...(saved.cover ?? {}) },
         checklist: {
             ...defaults.checklist,

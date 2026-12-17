@@ -1,7 +1,7 @@
 // src/lib/pdf/contract-dedicated-html.ts
 // HTML generator for the "System dedykowany" contract template.
 // Navy #1B3A5C / Gold #C9A84C design — same as services template.
-import { buildHtmlDocument, buildContractPageRule, CONTRACT_ORPHANS_CSS, escapeHtml as esc } from './html-shell'
+import { buildHtmlDocument, buildContractPageRule, CONTRACT_ORPHANS_CSS, escapeHtml as esc, safeImageSrc } from './html-shell'
 import { withPageBreakAfter } from './section-layout'
 import {
     type ContractDedicatedBlocks,
@@ -68,9 +68,9 @@ function buildEditorScript(): string {
 // ── Section renderers ─────────────────────────────────────────────────────────
 
 function renderHeader(b: ContractDedicatedBlocks): string {
-    const logoUrl = b.header.logoDarkUrl || b.header.logoUrl
+    const logoUrl = safeImageSrc(b.header.logoDarkUrl || b.header.logoUrl)
     const logo = logoUrl
-        ? `<img src="${esc(logoUrl)}" alt="Logo firmy" style="display:block;max-width:120px;max-height:48px;object-fit:contain;object-position:left center;" />`
+        ? `<img src="${logoUrl}" alt="Logo firmy" style="display:block;max-width:120px;max-height:48px;object-fit:contain;object-position:left center;" />`
         : `<div style="width:68px;height:40px;border:1px solid rgba(201,168,76,.6);display:flex;align-items:center;justify-content:center;color:#C9A84C;font-size:10px;font-weight:600;letter-spacing:2px;">LOGO</div>`
     return `
 <div style="width:100%;background:#1B3A5C;">

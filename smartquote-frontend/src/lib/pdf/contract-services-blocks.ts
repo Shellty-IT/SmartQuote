@@ -1,6 +1,8 @@
 // src/lib/pdf/contract-services-blocks.ts
 // Block types and defaults for the "Sklep internetowy" contract template.
 
+import { filterValidKeys, mergeBlock } from './block-merge'
+
 export type ContractServicesSectionKey =
     | 'parties'
     | 'subject'
@@ -371,23 +373,19 @@ export function buildDefaultContractServicesBlocks(): ContractServicesBlocks {
     }
 }
 
+const validSet = new Set<string>(ALL_SERVICES_SECTION_KEYS)
+const validPageBreakSet = new Set<string>(['header', ...ALL_SERVICES_SECTION_KEYS])
+
 export function mergeServicesWithDefaults(
     saved: Partial<ContractServicesBlocks> | null | undefined,
 ): ContractServicesBlocks {
     const defaults = buildDefaultContractServicesBlocks()
     if (!saved) return defaults
 
-    const validSet = new Set<string>(ALL_SERVICES_SECTION_KEYS)
-    const validPageBreakSet = new Set<string>(['header', ...ALL_SERVICES_SECTION_KEYS])
-    const filterValid = (arr: ContractServicesSectionKey[]) =>
-        (arr ?? []).filter((k) => validSet.has(k))
-    const filterValidPageBreak = (arr: ContractServicesPageBreakKey[]) =>
-        (arr ?? []).filter((k) => validPageBreakSet.has(k))
-
     return {
         version: 1,
-        sections: Array.isArray(saved.sections) ? filterValid(saved.sections) : defaults.sections,
-        pageBreakAfter: Array.isArray(saved.pageBreakAfter) ? filterValidPageBreak(saved.pageBreakAfter) : defaults.pageBreakAfter,
+        sections: filterValidKeys(saved.sections, defaults.sections, validSet),
+        pageBreakAfter: filterValidKeys(saved.pageBreakAfter, defaults.pageBreakAfter, validPageBreakSet),
         header: { ...defaults.header, ...saved.header },
         parties: {
             ...defaults.parties,
@@ -396,46 +394,18 @@ export function mergeServicesWithDefaults(
             client: { ...defaults.parties.client, ...saved.parties?.client },
         },
         subject: { ...defaults.subject, ...saved.subject },
-        scope: {
-            ...defaults.scope,
-            ...saved.scope,
-            items: saved.scope?.items ?? defaults.scope.items,
-        },
-        obligations: {
-            ...defaults.obligations,
-            ...saved.obligations,
-            additionalItems: saved.obligations?.additionalItems ?? defaults.obligations.additionalItems,
-        },
+        scope: mergeBlock(defaults.scope, saved.scope, ['items']),
+        obligations: mergeBlock(defaults.obligations, saved.obligations, ['additionalItems']),
         timeline: { ...defaults.timeline, ...saved.timeline },
-        payment: {
-            ...defaults.payment,
-            ...saved.payment,
-            rows: saved.payment?.rows ?? defaults.payment.rows,
-        },
+        payment: mergeBlock(defaults.payment, saved.payment, ['rows']),
         revisions: { ...defaults.revisions, ...saved.revisions },
-        acceptance: {
-            ...defaults.acceptance,
-            ...saved.acceptance,
-            deliverables: saved.acceptance?.deliverables ?? defaults.acceptance.deliverables,
-        },
-        copyright: {
-            ...defaults.copyright,
-            ...saved.copyright,
-            items: saved.copyright?.items ?? defaults.copyright.items,
-        },
+        acceptance: mergeBlock(defaults.acceptance, saved.acceptance, ['deliverables']),
+        copyright: mergeBlock(defaults.copyright, saved.copyright, ['items']),
         confidentiality: { ...defaults.confidentiality, ...saved.confidentiality },
-        liability: {
-            ...defaults.liability,
-            ...saved.liability,
-            items: saved.liability?.items ?? defaults.liability.items,
-        },
+        liability: mergeBlock(defaults.liability, saved.liability, ['items']),
         warranty: { ...defaults.warranty, ...saved.warranty },
         termination: { ...defaults.termination, ...saved.termination },
-        general: {
-            ...defaults.general,
-            ...saved.general,
-            items: saved.general?.items ?? defaults.general.items,
-        },
+        general: mergeBlock(defaults.general, saved.general, ['items']),
         signatures: { ...defaults.signatures, ...saved.signatures },
     }
 }

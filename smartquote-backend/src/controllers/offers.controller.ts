@@ -3,6 +3,7 @@ import { Response, NextFunction } from 'express';
 import { AuthenticatedRequest } from '../types';
 import { offersService } from '../services/offers.service';
 import { successResponse, paginatedResponse } from '../utils/apiResponse';
+import { pdfContentDisposition } from '../services/pdf/helpers';
 
 export class OffersController {
     async create(req: AuthenticatedRequest, res: Response, next: NextFunction) {
@@ -79,8 +80,10 @@ export class OffersController {
             );
 
             res.setHeader('Content-Type', 'application/pdf');
-            res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+            res.setHeader('Content-Disposition', pdfContentDisposition(filename));
             res.setHeader('Content-Length', buffer.length);
+            res.setHeader('Cache-Control', 'private, no-store');
+            res.setHeader('X-Content-Type-Options', 'nosniff');
 
             return res.send(buffer);
         } catch (err) {

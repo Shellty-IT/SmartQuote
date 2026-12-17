@@ -2,7 +2,7 @@
 // Faithfully reproduces the "Aplikacja mobilna - zaawansowana" template.
 // Design: deep indigo #1E1B4B + rose #F43F5E + indigo-light #818CF8, Outfit font.
 
-import { buildHtmlDocument, escapeHtml as esc } from './html-shell'
+import { buildHtmlDocument, escapeHtml as esc, safeHref, safeImageSrc } from './html-shell'
 import { withPageBreakAfter } from './section-layout'
 import type {
     MobileAppBlocks,
@@ -105,11 +105,13 @@ ${editorMode ? `
 function renderCover(b: MobileAppBlocks, offer: MobileAppOfferData, editorMode: boolean): string {
     const offerNum = esc(offer.offerNumber ?? '2025/APP/001')
     const offerDate = esc(offer.offerDate ?? '')
-    const website = esc(b.cover ? offer.userWebsite || b.footer.websiteUrl || 'www.twoja-strona.pl' : 'www.twoja-strona.pl')
-    const logoUrl = offer.userLogoDarkUrl || offer.userLogoUrl
+    const websiteValue = b.cover ? offer.userWebsite || b.footer.websiteUrl || 'www.twoja-strona.pl' : 'www.twoja-strona.pl'
+    const website = esc(websiteValue)
+    const websiteHref = safeHref(/^https?:\/\//i.test(websiteValue) ? websiteValue : `https://${websiteValue}`)
+    const logoUrl = safeImageSrc(offer.userLogoDarkUrl || offer.userLogoUrl)
 
     const logoEl = logoUrl
-        ? `<img src="${esc(logoUrl)}" alt="logo" style="width:54px;height:54px;border-radius:14px;object-fit:contain;">`
+        ? `<img src="${logoUrl}" alt="logo" style="width:54px;height:54px;border-radius:14px;object-fit:contain;">`
         : `<div style="display:flex;align-items:center;justify-content:center;width:54px;height:54px;border-radius:14px;border:1.5px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.06);font-weight:800;font-size:13px;letter-spacing:1px;">LOGO</div>`
 
     const promises = b.cover.promises.map(p =>
@@ -123,7 +125,7 @@ function renderCover(b: MobileAppBlocks, offer: MobileAppOfferData, editorMode: 
   <div class="orb" style="position:absolute;width:300px;height:300px;border-radius:50%;background:radial-gradient(circle,#818CF8,transparent 70%);filter:blur(60px);opacity:0.12;top:40%;left:45%;pointer-events:none;"></div>
   <div class="cover-pad" style="position:relative;max-width:1180px;margin:0 auto;padding:32px 48px 56px;">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:64px;">
-      <div style="display:flex;align-items:center;gap:14px;">${logoEl}<a href="https://${website}" style="color:#818CF8;text-decoration:none;font-size:14px;font-weight:600;">${website}</a></div>
+      <div style="display:flex;align-items:center;gap:14px;">${logoEl}<a href="${websiteHref}" style="color:#818CF8;text-decoration:none;font-size:14px;font-weight:600;">${website}</a></div>
       <div style="display:flex;align-items:center;gap:8px;padding:9px 18px;border-radius:999px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.16);font-size:13px;"><span style="opacity:.6;">Oferta</span><span style="font-weight:700;">#${offerNum}</span><span style="opacity:.3;">&#183;</span><span style="opacity:.85;">${offerDate}</span></div>
     </div>
     <div class="cover-grid" style="display:grid;grid-template-columns:1.5fr 1fr;gap:48px;align-items:center;">
@@ -626,9 +628,9 @@ function renderAbout(b: MobileAppBlocks['about'], editorMode: boolean): string {
         <div style="font-weight:700;font-size:14px;color:#0F172A;margin-bottom:12px;">Stack technologiczny</div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;">${techPills}</div>
         <div style="display:flex;gap:10px;margin-top:24px;flex-wrap:wrap;">
-          <a href="${esc(b.linkedinUrl)}" style="padding:10px 20px;border-radius:999px;border:1px solid #C7C2DE;color:#1E1B4B;text-decoration:none;font-size:13px;font-weight:600;">LinkedIn</a>
-          <a href="${esc(b.githubUrl)}" style="padding:10px 20px;border-radius:999px;border:1px solid #C7C2DE;color:#1E1B4B;text-decoration:none;font-size:13px;font-weight:600;">GitHub</a>
-          <a href="${esc(b.portfolioUrl)}" style="padding:10px 20px;border-radius:999px;border:1px solid #C7C2DE;color:#1E1B4B;text-decoration:none;font-size:13px;font-weight:600;">Portfolio</a>
+          <a href="${safeHref(b.linkedinUrl)}" style="padding:10px 20px;border-radius:999px;border:1px solid #C7C2DE;color:#1E1B4B;text-decoration:none;font-size:13px;font-weight:600;">LinkedIn</a>
+          <a href="${safeHref(b.githubUrl)}" style="padding:10px 20px;border-radius:999px;border:1px solid #C7C2DE;color:#1E1B4B;text-decoration:none;font-size:13px;font-weight:600;">GitHub</a>
+          <a href="${safeHref(b.portfolioUrl)}" style="padding:10px 20px;border-radius:999px;border:1px solid #C7C2DE;color:#1E1B4B;text-decoration:none;font-size:13px;font-weight:600;">Portfolio</a>
         </div>
       </div>
       <div>
@@ -648,10 +650,10 @@ function renderFooter(b: MobileAppBlocks, offer: MobileAppOfferData, editorMode:
     const offerNum = esc(offer.offerNumber ?? '')
     const offerDate = esc(offer.offerDate ?? '')
     const validUntil = esc(offer.validUntil ?? foot.validityDate ?? '')
-    const logoUrl = offer.userLogoDarkUrl || offer.userLogoUrl
+    const logoUrl = safeImageSrc(offer.userLogoDarkUrl || offer.userLogoUrl)
 
     const logoEl = logoUrl
-        ? `<img src="${esc(logoUrl)}" alt="logo" style="width:54px;height:54px;border-radius:14px;object-fit:contain;">`
+        ? `<img src="${logoUrl}" alt="logo" style="width:54px;height:54px;border-radius:14px;object-fit:contain;">`
         : `<div style="display:flex;align-items:center;justify-content:center;width:54px;height:54px;border-radius:14px;border:1.5px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.06);font-weight:800;font-size:13px;letter-spacing:1px;">LOGO</div>`
 
     const inner = `
@@ -674,9 +676,9 @@ function renderFooter(b: MobileAppBlocks, offer: MobileAppOfferData, editorMode:
       <div>
         <div style="font-size:12px;text-transform:uppercase;letter-spacing:1px;color:#818CF8;font-weight:700;margin-bottom:14px;">Kontakt</div>
         <div style="display:flex;flex-direction:column;gap:9px;font-size:14px;">
-          <a href="mailto:${esc(foot.contactEmail)}" style="color:#fff;text-decoration:none;">&#9993;&#65039; ${esc(foot.contactEmail)}</a>
+          <a href="${safeHref(`mailto:${foot.contactEmail}`)}" style="color:#fff;text-decoration:none;">&#9993;&#65039; ${esc(foot.contactEmail)}</a>
           <span style="color:rgba(255,255,255,0.8);">&#128222; ${esc(foot.contactPhone)}</span>
-          <a href="https://${esc(foot.websiteUrl)}" style="color:#818CF8;text-decoration:none;">&#127760; ${esc(foot.websiteUrl)}</a>
+          <a href="${safeHref(/^https?:\/\//i.test(foot.websiteUrl) ? foot.websiteUrl : `https://${foot.websiteUrl}`)}" style="color:#818CF8;text-decoration:none;">&#127760; ${esc(foot.websiteUrl)}</a>
         </div>
       </div>
       <div>

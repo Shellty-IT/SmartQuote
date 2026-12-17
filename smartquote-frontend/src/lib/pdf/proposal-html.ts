@@ -5,7 +5,7 @@
 import { mergeWithDefaults, type ProposalBlocks, type SectionKey } from './proposal-blocks'
 import { EMBEDDED_FONTS_CSS } from './embedded-fonts'
 import { withPageBreakAfter } from './section-layout'
-import { escapeHtml as esc } from './html-shell'
+import { escapeHtml as esc, safeHref, safeImageSrc, sanitizeInlineHtml as sanitizeInline } from './html-shell'
 
 export interface ProposalOfferData {
     number: string
@@ -41,13 +41,8 @@ export interface ProposalOfferData {
  * Returns '' for anything unsafe so callers can drop the link.
  */
 export function safeUrl(href: string | null | undefined): string {
-    if (!href) return ''
-    const trimmed = href.trim()
-    // Allow only absolute http(s) or relative URLs (no scheme, or //host).
-    if (/^https?:\/\//i.test(trimmed) || /^\/\//.test(trimmed) || /^\/(?!\/)/.test(trimmed)) {
-        return esc(trimmed)
-    }
-    return ''
+    const safe = safeHref(href)
+    return /^(https?:\/\/|\/\/|\/(?!\/))/i.test(String(href ?? '').trim()) ? safe : ''
 }
 
 function formatDate(d: string | Date): string {
@@ -67,47 +62,9 @@ function formatMoney(amount: number, currency = 'PLN'): string {
 
 const SVG_CHECK = `<svg viewBox="0 0 10 10" fill="none"><path d="M2 5.2l2.2 2.2 3.6-4" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`
 
-const INLINE_HTML_TAGS = new Set(['strong', 'b', 'em', 'i', 'u', 'br'])
-
 /** Allow only a tiny safe subset of inline tags in AI-authored paragraph text. */
 export function sanitizeInlineHtml(s: string): string {
-    let out = ''
-    let i = 0
-
-    while (i < s.length) {
-        const lt = s.indexOf('<', i)
-        if (lt === -1) {
-            out += s.slice(i)
-            break
-        }
-
-        out += s.slice(i, lt)
-        const gt = s.indexOf('>', lt + 1)
-
-        if (gt === -1) {
-            out += '&lt;'
-            i = lt + 1
-            continue
-        }
-
-        const rawTag = s.slice(lt + 1, gt).trim()
-        const isClosing = rawTag.startsWith('/')
-        const tagBody = (isClosing ? rawTag.slice(1) : rawTag).trim()
-        const tagMatch = tagBody.match(/^([a-z][a-z0-9]*)(?=$|[\s/>])/i)
-        const tagName = tagMatch?.[1]?.toLowerCase()
-
-        if (tagName && INLINE_HTML_TAGS.has(tagName)) {
-            if (tagName === 'br') {
-                out += '<br>'
-            } else {
-                out += isClosing ? `</${tagName}>` : `<${tagName}>`
-            }
-        }
-
-        i = gt + 1
-    }
-
-    return out
+    return sanitizeInline(s)
 }
 
 // ── Section renderers (editorMode = always render for inline preview) ─────────
@@ -128,12 +85,13 @@ function renderDemo(blocks: ProposalBlocks, editorMode = false): string {
     const d = blocks.demo
     if (!d.enabled && !editorMode) return ''
     const urls = d.urls
-        .filter((u) => u.href && u.href !== 'https://')
+        .map((u) => ({ ...u, safe: safeUrl(u.href) }))
+        .filter((u) => u.safe && u.href !== 'https://')
         .map(
             (u) => `
       <div class="demo-url-row">
         <span class="arrow">👉</span>
-        <a href="${esc(u.href)}">${esc(u.href.replace(/^https?:\/\//, ''))}</a>
+        <a href="${u.safe}">${esc(u.href.replace(/^https?:\/\//, ''))}</a>
         <span style="font-size:9px;color:#697080;margin-left:4px;">— ${esc(u.label)}</span>
       </div>`,
         )
@@ -326,16 +284,17 @@ function renderAbout(
     const a = blocks.about
     if (!a.enabled && !editorMode) return ''
     const website = offer.user?.companyInfo?.website
-    const aboutBox = (website || editorMode)
+    const websiteHref = safeUrl(website)
+    const aboutBox = (websiteHref || editorMode)
         ? `
       <div class="about-box">
         <div class="sec"><span class="ico">🗂️</span><h2>${esc(a.aboutBoxTitle ?? 'Więcej o nas i naszych realizacjach')}</h2></div>
-        ${website
-            ? `<a class="about-url" href="${esc(website)}">👉 ${esc(website.replace(/^https?:\/\//, ''))}</a>`
+        ${websiteHref
+            ? `<a class="about-url" href="${websiteHref}">👉 ${esc(website!.replace(/^https?:\/\//, ''))}</a>`
             : `<p style="font-size:9px;color:#999;font-style:italic;">Ustaw witrynę w ustawieniach firmy</p>`}
       </div>`
         : ''
-    const hasAboutBox = website || editorMode
+    const hasAboutBox = Boolean(websiteHref) || editorMode
     return `
     <div class="bottom-row" style="${!hasAboutBox ? 'grid-template-columns:1fr;' : ''}">
       ${aboutBox}
@@ -568,11 +527,11 @@ export function buildProposalHtml(offer: ProposalOfferData, options: BuildPropos
     const headerTitle = blocks.header.titleOverride?.trim() || offer.title
     const headerClientLabel = blocks.header.clientLabelOverride?.trim() || clientLabel
     const website = user.companyInfo?.website ?? ''
-    const logo = user.companyInfo?.logoDark || user.companyInfo?.logoLight || user.companyInfo?.logo || ''
+    const logo = safeImageSrc(user.companyInfo?.logoDark || user.companyInfo?.logoLight || user.companyInfo?.logo)
     const dateStr = formatDate(offer.createdAt)
 
     const logoHtml = logo
-        ? `<img src="${esc(logo)}" alt="${esc(sellerName)} logo" class="header-logo">`
+        ? `<img src="${logo}" alt="${esc(sellerName)} logo" class="header-logo">`
         : `<div class="header-logo-placeholder">${esc(sellerName || 'LOGO')}</div>`
 
     // Footer texts

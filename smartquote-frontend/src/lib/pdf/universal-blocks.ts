@@ -2,6 +2,8 @@
 // Block types and defaults for the "Szablon uniwersalny" offer template.
 // Design: navy #1B3A5C + gold #C9A84C, IBM Plex Sans → Outfit Variable.
 
+import { filterValidKeys } from './block-merge'
+
 export type UniversalSectionKey = 'summary' | 'needs' | 'scope' | 'timeline' | 'pricing' | 'terms'
 export type UniversalPageBreakKey = 'cover' | UniversalSectionKey
 
@@ -263,12 +265,8 @@ export function mergeUniversalWithDefaults(saved: Partial<UniversalBlocks>): Uni
     const d = buildDefaultUniversalBlocks()
     return {
         version: 1,
-        sections: Array.isArray(saved.sections)
-            ? (saved.sections as string[]).filter((k): k is UniversalSectionKey => VALID_SECTIONS.has(k as UniversalSectionKey))
-            : d.sections,
-        pageBreakAfter: Array.isArray(saved.pageBreakAfter)
-            ? (saved.pageBreakAfter as string[]).filter((k): k is UniversalPageBreakKey => VALID_PAGE_BREAK_KEYS.has(k as UniversalPageBreakKey))
-            : d.pageBreakAfter,
+        sections: filterValidKeys(saved.sections, d.sections, VALID_SECTIONS),
+        pageBreakAfter: filterValidKeys(saved.pageBreakAfter, d.pageBreakAfter, VALID_PAGE_BREAK_KEYS),
         cover: { ...d.cover, ...(saved.cover ?? {}) },
         summary: { ...d.summary, ...(saved.summary ?? {}) },
         needs: { ...d.needs, ...(saved.needs ?? {}) },

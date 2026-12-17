@@ -13,6 +13,7 @@ import { buildItemWithTotals, calculateOfferTotals, ItemWithTotals } from './sha
 import { triggerPostMortem } from './shared/postmortem.utils';
 import { NotFoundError, ValidationError, ExternalServiceError } from '../errors/domain.errors';
 import { mapToPDFUser, mapToPDFClient } from './pdf/data-mapper';
+import { safePdfFilename } from './pdf/helpers';
 import { pdfService } from './pdf';
 import { syncTotalsFromBlocks } from '../utils/syncTotalsFromBlocks';
 import { sanitizeRichText } from '../utils/sanitizeHtml';
@@ -542,7 +543,7 @@ export class OffersService {
 
         return {
             buffer,
-            filename: `Oferta_${offer.number.replace(/\//g, '-')}.pdf`,
+            filename: safePdfFilename(`Oferta_${offer.number}.pdf`),
         };
     }
 

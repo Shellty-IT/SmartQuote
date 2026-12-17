@@ -2,7 +2,7 @@
 // Faithfully reproduces the "Wsparcie" (IT Support / SLA) template.
 // Design: ocean navy #0F4C75 + emerald #10B981, Outfit font, mint backgrounds.
 
-import { buildHtmlDocument, escapeHtml as esc } from './html-shell'
+import { buildHtmlDocument, escapeHtml as esc, safeHref, safeImageSrc } from './html-shell'
 import { withPageBreakAfter } from './section-layout'
 import type { SupportBlocks } from './support-blocks'
 
@@ -94,8 +94,10 @@ function renderCover(b: SupportBlocks, offer: SupportOfferData, editorMode: bool
     const offerNum = esc(offer.offerNumber ?? '2025/SLA/001')
     const offerDate = esc(offer.offerDate ?? '')
     const clientName = esc(offer.clientName ?? 'NAZWA FIRMY')
-    const website = esc(b.cover.websiteUrl || offer.userWebsite || 'www.twoja-strona.pl')
-    const logoUrl = offer.userLogoDarkUrl || offer.userLogoUrl
+    const websiteValue = b.cover.websiteUrl || offer.userWebsite || 'www.twoja-strona.pl'
+    const website = esc(websiteValue)
+    const websiteHref = safeHref(/^https?:\/\//i.test(websiteValue) ? websiteValue : `https://${websiteValue}`)
+    const logoUrl = safeImageSrc(offer.userLogoDarkUrl || offer.userLogoUrl)
 
     const rows = b.cover.monitorRows.map(r =>
         `<div style="display:flex;align-items:baseline;gap:8px;"><span style="color:#10B981;">&#9679;</span><span>${esc(r.label)}</span><span style="flex:1;border-bottom:1.5px dotted rgba(255,255,255,0.18);"></span><span style="color:#10B981;font-weight:600;">${esc(r.status)}</span></div>`
@@ -106,7 +108,7 @@ function renderCover(b: SupportBlocks, offer: SupportOfferData, editorMode: bool
     ).join('')
 
     const logoEl = logoUrl
-        ? `<img src="${esc(logoUrl)}" alt="logo" style="width:46px;height:46px;border-radius:10px;object-fit:contain;">`
+        ? `<img src="${logoUrl}" alt="logo" style="width:46px;height:46px;border-radius:10px;object-fit:contain;">`
         : `<div style="width:46px;height:46px;border-radius:10px;border:1.5px dashed rgba(255,255,255,0.4);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;letter-spacing:1px;color:rgba(255,255,255,0.85);">LOGO</div>`
 
     const inner = `
@@ -114,7 +116,7 @@ function renderCover(b: SupportBlocks, offer: SupportOfferData, editorMode: bool
   <div class="cover-pattern" style="position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,0.05) 1.4px,transparent 1.4px);background-size:22px 22px;z-index:0;"></div>
   <div style="position:relative;z-index:1;">
     <div class="cover-top" style="display:grid;grid-template-columns:1fr auto;align-items:center;gap:16px;margin-bottom:44px;">
-      <div style="display:flex;align-items:center;gap:14px;">${logoEl}<a href="https://${website}" class="lnk" style="font-size:14px;">${website}</a></div>
+      <div style="display:flex;align-items:center;gap:14px;">${logoEl}<a href="${websiteHref}" class="lnk" style="font-size:14px;">${website}</a></div>
       <div style="display:inline-flex;align-items:center;gap:12px;background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.16);padding:8px 16px;border-radius:999px;font-size:13px;"><span style="opacity:.7;">Oferta nr</span><span style="font-weight:600;">${offerNum}</span><span style="opacity:.35;">&#183;</span><span style="opacity:.7;">${offerDate}</span></div>
     </div>
     <div class="cover-grid" style="display:grid;grid-template-columns:1.05fr 0.95fr;gap:40px;align-items:center;">
@@ -250,7 +252,7 @@ function renderPackages(b: SupportBlocks['packages'], editorMode: boolean): stri
     <h2 style="margin:0 0 6px;font-size:30px;font-weight:700;letter-spacing:-0.5px;color:#0F172A;">${esc(b.sectionTitle)}</h2>
     <p style="margin:0 0 38px;color:#475569;font-size:16px;">${esc(b.sectionLead)}</p>
     <div class="pkg-grid" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:18px;align-items:start;">${plansHtml}</div>
-    <p style="margin:28px 0 0;text-align:center;font-style:italic;color:#475569;font-size:14px;">Nie wiesz kt&#243;ry wybra&#263;? <a href="mailto:${esc(b.contactEmail)}" class="lnk">${esc(b.contactEmail)}</a> &#8212; pomo&#380;e dobrze dobra&#263; pakiet.</p>
+    <p style="margin:28px 0 0;text-align:center;font-style:italic;color:#475569;font-size:14px;">Nie wiesz kt&#243;ry wybra&#263;? <a href="${safeHref(`mailto:${b.contactEmail}`)}" class="lnk">${esc(b.contactEmail)}</a> &#8212; pomo&#380;e dobrze dobra&#263; pakiet.</p>
   </div>
 </section>`
     return editorWrap(editorMode, 'packages', inner)
@@ -477,10 +479,10 @@ function renderFooter(b: SupportBlocks, offer: SupportOfferData, editorMode: boo
     const offerNum = esc(offer.offerNumber ?? '2025/SLA/001')
     const offerDate = esc(offer.offerDate ?? '')
     const validUntil = esc(offer.validUntil ?? foot.validityDate)
-    const logoUrl = offer.userLogoDarkUrl || offer.userLogoUrl
+    const logoUrl = safeImageSrc(offer.userLogoDarkUrl || offer.userLogoUrl)
 
     const logoEl = logoUrl
-        ? `<img src="${esc(logoUrl)}" alt="logo" style="width:40px;height:40px;border-radius:9px;object-fit:contain;">`
+        ? `<img src="${logoUrl}" alt="logo" style="width:40px;height:40px;border-radius:9px;object-fit:contain;">`
         : `<div style="width:40px;height:40px;border-radius:9px;border:1.5px dashed rgba(255,255,255,0.35);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;letter-spacing:1px;color:rgba(255,255,255,0.8);">LOGO</div>`
 
     const inner = `
@@ -502,9 +504,9 @@ function renderFooter(b: SupportBlocks, offer: SupportOfferData, editorMode: boo
       <div>
         <div style="font-size:12px;font-weight:600;letter-spacing:1px;color:rgba(255,255,255,0.4);margin-bottom:12px;">KONTAKT</div>
         <div style="display:flex;flex-direction:column;gap:8px;font-size:14px;color:rgba(255,255,255,0.8);">
-          <a href="mailto:${esc(foot.contactEmail)}" class="lnk">${esc(foot.contactEmail)}</a>
+          <a href="${safeHref(`mailto:${foot.contactEmail}`)}" class="lnk">${esc(foot.contactEmail)}</a>
           <span>${esc(foot.contactPhone)}</span>
-          <a href="https://${esc(foot.websiteUrl)}" class="lnk">${esc(foot.websiteUrl)}</a>
+          <a href="${safeHref(/^https?:\/\//i.test(foot.websiteUrl) ? foot.websiteUrl : `https://${foot.websiteUrl}`)}" class="lnk">${esc(foot.websiteUrl)}</a>
         </div>
       </div>
       <div>
