@@ -15,7 +15,7 @@ interface SessionWithToken {
     accessToken?: string
 }
 
-function jsonError(message: string, status: number): Response {
+export function jsonError(message: string, status: number): Response {
     return new Response(JSON.stringify({ error: message }), {
         status,
         headers: { 'Content-Type': 'application/json' },
@@ -93,14 +93,34 @@ export async function renderPdfOrRespond(logTag: string, html: string): Promise<
     }
 }
 
+export async function respondWithPdf(logTag: string, build: () => string, filename: string): Promise<Response> {
+    const html = buildHtmlOrRespond(logTag, build)
+    if (html instanceof Response) return html
+
+    const buffer = await renderPdfOrRespond(logTag, html)
+    if (buffer instanceof Response) return buffer
+
+    return pdfResponse(buffer, filename)
+}
+
 /** Builds the application/pdf download Response with a Content-Disposition filename. */
 export function pdfResponse(buffer: Buffer, filename: string): Response {
+    const safeName = filename
+        .replace(/[\u0000-\u001F\u007F"\\/:*?<>|]+/g, '_')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 180) || 'document.pdf'
+    const asciiName = safeName.normalize('NFKD').replace(/\p{M}/gu, '').replace(/[^\x20-\x7E]/g, '_')
+    const encodedName = encodeURIComponent(safeName).replace(/['()*]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)
+
     return new Response(new Uint8Array(buffer), {
         status: 200,
         headers: {
             'Content-Type': 'application/pdf',
-            'Content-Disposition': `attachment; filename="${filename}"`,
+            'Content-Disposition': `attachment; filename="${asciiName}"; filename*=UTF-8''${encodedName}`,
             'Content-Length': String(buffer.length),
+            'Cache-Control': 'private, no-store',
+            'X-Content-Type-Options': 'nosniff',
         },
     })
 }
@@ -109,6 +129,10 @@ export function pdfResponse(buffer: Buffer, filename: string): Response {
 export function htmlResponse(html: string): Response {
     return new Response(html, {
         status: 200,
-        headers: { 'Content-Type': 'text/html; charset=utf-8' },
+        headers: {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Cache-Control': 'private, no-store',
+            'X-Content-Type-Options': 'nosniff',
+        },
     })
 }
