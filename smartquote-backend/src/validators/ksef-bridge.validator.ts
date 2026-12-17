@@ -27,7 +27,7 @@ export const ksefWebhookSchema = z.object({
     body: z.object({
         smartQuoteId: z.string().min(1, 'ID oferty SmartQuote jest wymagane'),
         action: z.enum(['approved', 'rejected'], {
-            errorMap: () => ({ message: 'Akcja musi być "approved" lub "rejected"' }),
+            error: 'Akcja musi być "approved" lub "rejected"',
         }),
         externalId: z.string().optional(),
         message: z.string().optional(),

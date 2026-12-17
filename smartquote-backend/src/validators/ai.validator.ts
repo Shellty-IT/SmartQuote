@@ -132,6 +132,6 @@ export const offerFillSchema = z.object({
             entityType: z.enum(['offer', 'contract']).optional(),
             language: z.enum(['pl', 'en']).optional(),
         }),
-        currentBlocks: z.record(z.unknown()).optional(),
+        currentBlocks: z.record(z.string(), z.unknown()).optional(),
     }),
 });

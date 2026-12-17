@@ -1,5 +1,5 @@
 // src/services/email/email-attachment-resolver.ts
-import nodemailer from 'nodemailer';
+import type { SendMailOptions } from 'nodemailer';
 import { pdfService } from '../pdf/index';
 import { mapToPDFUser, mapToPDFClient } from '../pdf/data-mapper';
 import { safePdfFilename } from '../pdf/helpers';
@@ -111,10 +111,10 @@ export async function resolveAttachments(
     userId: string,
     frontendUrl: string,
 ): Promise<{
-    nodemailerAttachments: nodemailer.SendMailOptions['attachments'];
+    nodemailerAttachments: SendMailOptions['attachments'];
     linkLines: string[];
 }> {
-    const nodemailerAttachments: nodemailer.SendMailOptions['attachments'] = [];
+    const nodemailerAttachments: SendMailOptions['attachments'] = [];
     const linkLines: string[] = [];
 
     for (const att of attachments) {

@@ -2,7 +2,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 
-export function validate(schema: z.ZodType<unknown, z.ZodTypeDef, unknown>) {
+export function validate(schema: z.ZodType) {
     return async (req: Request, _res: Response, next: NextFunction) => {
         try {
             const parsed = await schema.parseAsync({

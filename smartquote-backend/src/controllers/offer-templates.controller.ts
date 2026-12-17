@@ -11,7 +11,7 @@ export class OfferTemplatesController {
         try {
             const parsed = createOfferTemplateSchema.safeParse({ body: req.body, query: req.query, params: req.params });
             if (!parsed.success) {
-                return errorResponse(res, 'VALIDATION_ERROR', parsed.error.errors[0].message, 400);
+                return errorResponse(res, 'VALIDATION_ERROR', parsed.error.issues[0].message, 400);
             }
 
             const template = await offerTemplatesService.create(req.user!.id, parsed.data.body);
@@ -37,7 +37,7 @@ export class OfferTemplatesController {
         try {
             const parsed = getOfferTemplatesSchema.safeParse({ body: req.body, query: req.query, params: req.params });
             if (!parsed.success) {
-                return errorResponse(res, 'VALIDATION_ERROR', parsed.error.errors[0].message, 400);
+                return errorResponse(res, 'VALIDATION_ERROR', parsed.error.issues[0].message, 400);
             }
 
             const { templates, total, page, limit } = await offerTemplatesService.findAll(
@@ -63,7 +63,7 @@ export class OfferTemplatesController {
         try {
             const parsed = updateOfferTemplateSchema.safeParse({ body: req.body, query: req.query, params: req.params });
             if (!parsed.success) {
-                return errorResponse(res, 'VALIDATION_ERROR', parsed.error.errors[0].message, 400);
+                return errorResponse(res, 'VALIDATION_ERROR', parsed.error.issues[0].message, 400);
             }
 
             const template = await offerTemplatesService.update(req.params.id, req.user!.id, parsed.data.body);

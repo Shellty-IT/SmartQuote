@@ -21,7 +21,7 @@ export const acceptPublicOfferSchema = z.object({
     body: z.object({
         confirmationChecked: z
             .literal(true, {
-                errorMap: () => ({ message: 'Potwierdzenie akceptacji jest wymagane' }),
+                error: 'Potwierdzenie akceptacji jest wymagane',
             }),
         selectedVariant: z.string().max(100).optional().nullable(),
         clientName: z.string().max(200).optional().nullable(),
