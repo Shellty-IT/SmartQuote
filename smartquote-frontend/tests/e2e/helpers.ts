@@ -8,7 +8,6 @@ export async function login(page: Page) {
 
     const session = await page.request.get('/api/auth/session');
     if (session.ok() && (await session.json())?.accessToken) {
-        await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
         return;
     }
 
