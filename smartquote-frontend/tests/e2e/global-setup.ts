@@ -1,6 +1,7 @@
-import { request, type FullConfig } from '@playwright/test';
+import { chromium, request, type FullConfig } from '@playwright/test';
 import * as fs from 'fs';
 import * as path from 'path';
+import { login } from './helpers';
 
 export default async function globalSetup(config: FullConfig): Promise<void> {
     const { baseURL, storageState } = config.projects[0].use;
@@ -23,6 +24,8 @@ export default async function globalSetup(config: FullConfig): Promise<void> {
             : undefined,
     });
 
+    const browser = await chromium.launch();
+
     try {
         if (bypassSecret) {
             await context.get(origin);
@@ -32,15 +35,17 @@ export default async function globalSetup(config: FullConfig): Promise<void> {
             throw new Error(`Vercel did not set a protection bypass cookie for ${origin}`);
         }
 
+        const origins = [{ origin, localStorage: [{ name: 'smartquote-lang', value: 'pl' }] }];
+        const loginContext = await browser.newContext({ baseURL, storageState: { cookies, origins } });
+        await login(await loginContext.newPage());
+
         fs.mkdirSync(path.dirname(storageState), { recursive: true });
         fs.writeFileSync(
             storageState,
-            JSON.stringify({
-                cookies,
-                origins: [{ origin, localStorage: [{ name: 'smartquote-lang', value: 'pl' }] }],
-            }),
+            JSON.stringify({ cookies: await loginContext.cookies(), origins }),
         );
     } finally {
+        await browser.close();
         await context.dispose();
     }
 }

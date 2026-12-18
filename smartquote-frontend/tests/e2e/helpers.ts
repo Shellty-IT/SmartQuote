@@ -6,12 +6,14 @@ export async function login(page: Page) {
         localStorage.setItem('smartquote-lang', 'pl');
     });
 
-    await page.goto('/', { timeout: 120000 });
-    await page.waitForLoadState('domcontentloaded');
-
-    if (page.url().includes('/dashboard')) {
+    const session = await page.request.get('/api/auth/session');
+    if (session.ok() && (await session.json())?.accessToken) {
+        await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
         return;
     }
+
+    await page.goto('/', { timeout: 120000 });
+    await page.waitForLoadState('domcontentloaded');
 
     const emailInput = page.locator('input[type="email"]');
     await emailInput.waitFor({ state: 'visible', timeout: 120000 });
