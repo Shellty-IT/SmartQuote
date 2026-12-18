@@ -23,22 +23,10 @@ if (fs.existsSync(envPath)) {
 }
 
 const baseURL = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:3000';
-const baseOrigin = new URL(baseURL).origin;
-
-// Vercel preview deployments sit behind Deployment Protection (Vercel
-// Authentication) — this header is the documented way for automation to get
-// past that wall without disabling protection for real visitors.
-// https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection#protection-bypass-for-automation
-const vercelBypassSecret = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
-const extraHTTPHeaders = vercelBypassSecret
-    ? {
-        'x-vercel-protection-bypass': vercelBypassSecret,
-        'x-vercel-set-bypass-cookie': 'true',
-    }
-    : undefined;
 
 export default defineConfig({
     testDir: './tests/e2e',
+    globalSetup: './tests/e2e/global-setup.ts',
     fullyParallel: false,
     forbidOnly: !!process.env.CI,
     retries: process.env.CI ? 2 : 0,
@@ -50,18 +38,7 @@ export default defineConfig({
     },
     use: {
         baseURL,
-        extraHTTPHeaders,
-        storageState: {
-            cookies: [],
-            origins: [
-                {
-                    origin: baseOrigin,
-                    localStorage: [
-                        { name: 'smartquote-lang', value: 'pl' },
-                    ],
-                },
-            ],
-        },
+        storageState: path.join(__dirname, 'playwright/.auth/state.json'),
         trace: 'on-first-retry',
         screenshot: 'only-on-failure',
         video: 'on-first-retry',
