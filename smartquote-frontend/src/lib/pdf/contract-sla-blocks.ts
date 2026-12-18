@@ -1,6 +1,8 @@
 // src/lib/pdf/contract-sla-blocks.ts
 // Block types and defaults for the "Opieka IT" (SLA) contract template.
 
+import { filterValidKeys } from './block-merge'
+
 export type SlaSectionKey =
     | 'parties' | 'subject' | 'package' | 'services' | 'priorities'
     | 'incidents' | 'obligations' | 'reporting' | 'confidentiality'
@@ -248,12 +250,8 @@ export function mergeSlaWithDefaults(
         ...def,
         ...saved,
         version: 1,
-        sections: Array.isArray(saved.sections)
-            ? (saved.sections as string[]).filter((k): k is SlaSectionKey => validSet.has(k as SlaSectionKey))
-            : def.sections,
-        pageBreakAfter: Array.isArray(saved.pageBreakAfter)
-            ? (saved.pageBreakAfter as string[]).filter((k): k is SlaPageBreakKey => validPageBreakSet.has(k as SlaPageBreakKey))
-            : def.pageBreakAfter,
+        sections: filterValidKeys(saved.sections, def.sections, validSet),
+        pageBreakAfter: filterValidKeys(saved.pageBreakAfter, def.pageBreakAfter, validPageBreakSet),
         header: { ...def.header, ...(saved.header ?? {}) },
         parties: {
             provider: { ...def.parties.provider, ...(saved.parties?.provider ?? {}) },

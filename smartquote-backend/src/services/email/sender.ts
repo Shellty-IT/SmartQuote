@@ -1,5 +1,5 @@
 // smartquote_backend/src/services/email/sender.ts
-import nodemailer from 'nodemailer';
+import nodemailer, { type Transporter } from 'nodemailer';
 import type { SmtpConfig, EmailProviderConfig } from '../../types';
 import { emailTemplates } from './templates';
 import { sendViaResend, testResendApiKey } from './resend-transport';
@@ -17,7 +17,7 @@ export class EmailSender {
         this.frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
     }
 
-    private createTransporter(config: SmtpConfig): nodemailer.Transporter {
+    private createTransporter(config: SmtpConfig): Transporter {
         return nodemailer.createTransport({
             host: config.host,
             port: config.port,

@@ -3,10 +3,12 @@
 
 'use client'
 
+import { createSectionActions } from '@/lib/section-actions'
+
 import React from 'react'
 import { X, ArrowUp, ArrowDown, EyeOff, Eye } from 'lucide-react'
 import type { PanelView } from './MobileAppBlockEditorPanel'
-import type { MobileSimpleBlocks, MobileSimplePageBreakKey, MobileSimpleSectionKey } from '@/lib/pdf/mobile-simple-blocks'
+import type { MobileSimpleBlocks, MobileSimpleSectionKey } from '@/lib/pdf/mobile-simple-blocks'
 import {
     CoverEditor,
     ChecklistEditor,
@@ -49,34 +51,7 @@ function MobileSimpleSectionManagerPanel({
     const deleted = ALL_SECTION_KEYS.filter(k => !active.includes(k))
     const pageBreakAfter = blocks.pageBreakAfter ?? []
 
-    const move = (i: number, dir: -1 | 1) => {
-        const next = [...active]
-        const j = i + dir
-        if (j < 0 || j >= next.length) return
-        ;[next[i], next[j]] = [next[j], next[i]]
-        onChange({ ...blocks, sections: next })
-    }
-
-    const remove = (key: MobileSimpleSectionKey) => {
-        onChange({
-            ...blocks,
-            sections: active.filter(k => k !== key),
-            pageBreakAfter: pageBreakAfter.filter(k => k !== key),
-        })
-    }
-
-    const restore = (key: MobileSimpleSectionKey) => {
-        onChange({ ...blocks, sections: [...active, key] })
-    }
-
-    const togglePageBreakAfter = (key: MobileSimplePageBreakKey) => {
-        onChange({
-            ...blocks,
-            pageBreakAfter: pageBreakAfter.includes(key)
-                ? pageBreakAfter.filter(k => k !== key)
-                : [...pageBreakAfter, key],
-        })
-    }
+    const { move, remove, restore, togglePageBreakAfter } = createSectionActions(blocks, onChange)
 
     return (
         <div className="flex flex-col h-full">

@@ -2,11 +2,13 @@
 // Side panel for editing blocks in "Szablon uniwersalny" offer template.
 'use client'
 
+import { createSectionActions } from '@/lib/section-actions'
+
 import React from 'react'
 import { Layers, X, ChevronUp, ChevronDown, Eye, EyeOff, ArrowRight } from 'lucide-react'
 import { Button } from '@/components/ui'
 import type { PanelView } from './MobileAppBlockEditorPanel'
-import type { UniversalBlocks, UniversalPageBreakKey, UniversalSectionKey } from '@/lib/pdf/universal-blocks'
+import type { UniversalBlocks, UniversalSectionKey } from '@/lib/pdf/universal-blocks'
 import {
     CoverEditor, SummaryEditor, NeedsEditor, ScopeEditor,
     TimelineEditor, PricingEditor, TermsEditor, FooterEditor,
@@ -47,32 +49,7 @@ function UniversalSectionManagerPanel({
     const deleted = ALL_SECTION_KEYS.filter(k => !active.includes(k))
     const pageBreakAfter = blocks.pageBreakAfter ?? []
 
-    const move = (i: number, dir: -1 | 1) => {
-        const next = [...active]
-        const j = i + dir
-        if (j < 0 || j >= next.length) return
-        ;[next[i], next[j]] = [next[j], next[i]]
-        onChange({ ...blocks, sections: next })
-    }
-
-    const remove = (key: UniversalSectionKey) =>
-        onChange({
-            ...blocks,
-            sections: active.filter(k => k !== key),
-            pageBreakAfter: pageBreakAfter.filter(k => k !== key),
-        })
-
-    const restore = (key: UniversalSectionKey) =>
-        onChange({ ...blocks, sections: [...active, key] })
-
-    const togglePageBreakAfter = (key: UniversalPageBreakKey) => {
-        onChange({
-            ...blocks,
-            pageBreakAfter: pageBreakAfter.includes(key)
-                ? pageBreakAfter.filter(k => k !== key)
-                : [...pageBreakAfter, key],
-        })
-    }
+    const { move, remove, restore, togglePageBreakAfter } = createSectionActions(blocks, onChange)
 
     return (
         <div className="flex flex-col h-full">

@@ -13,7 +13,11 @@ module.exports = {
     setupFiles: ['<rootDir>/jest.setup.integration.ts'],
     transform: {
         '^.+\\.(ts|tsx)$': ['ts-jest', { tsconfig: 'tsconfig.json' }],
+        '^.+\\.js$': ['ts-jest', { tsconfig: { allowJs: true }, isolatedModules: true }],
     },
+    transformIgnorePatterns: [
+        '/node_modules/(?!(htmlparser2|domhandler|domutils|dom-serializer|domelementtype|entities)/)',
+    ],
     moduleNameMapper: {
         '^@react-pdf/renderer$': '<rootDir>/src/__mocks__/@react-pdf/renderer.ts',
         '^html-react-parser$': '<rootDir>/src/__mocks__/html-react-parser.ts',

@@ -2,9 +2,11 @@
 // Side panel for editing individual blocks and managing sections in the v3 template.
 'use client'
 
+import { createSectionActions } from '@/lib/section-actions'
+
 import { ArrowUp, ArrowDown, Eye, EyeOff, Trash2, Plus } from 'lucide-react'
 import { Button } from '@/components/ui'
-import type { WebsiteV3Blocks, WebsiteV3PageBreakKey, WebsiteV3SectionKey } from '@/lib/pdf/website-v3-blocks'
+import type { WebsiteV3Blocks, WebsiteV3SectionKey } from '@/lib/pdf/website-v3-blocks'
 import { DEFAULT_WV3_SECTIONS } from '@/lib/pdf/website-v3-blocks'
 import {
     CoverEditorV3, FooterEditorV3,
@@ -93,36 +95,12 @@ export function WebsiteV3SectionManagerPanel({ blocks, onSave, onClose }: Websit
     const removed = DEFAULT_WV3_SECTIONS.filter((k) => !active.includes(k))
     const pageBreakAfter = blocks.pageBreakAfter ?? []
 
-    const update = (sections: WebsiteV3SectionKey[]) => onSave({ ...blocks, sections })
-
-    const move = (i: number, dir: -1 | 1) => {
-        const next = [...active]
-        const j = i + dir
-        if (j < 0 || j >= next.length) return
-        ;[next[i], next[j]] = [next[j], next[i]]
-        update(next)
-    }
+    const { move, remove, restore, togglePageBreakAfter } = createSectionActions(blocks, onSave)
 
     const toggle = (key: WebsiteV3SectionKey) => {
         const section = blocks[key] as { enabled?: boolean }
         onSave({ ...blocks, [key]: { ...section, enabled: !(section.enabled !== false) } })
     }
-
-    const togglePageBreakAfter = (key: WebsiteV3PageBreakKey) => {
-        onSave({
-            ...blocks,
-            pageBreakAfter: pageBreakAfter.includes(key)
-                ? pageBreakAfter.filter((k) => k !== key)
-                : [...pageBreakAfter, key],
-        })
-    }
-
-    const remove = (key: WebsiteV3SectionKey) => onSave({
-        ...blocks,
-        sections: active.filter((k) => k !== key),
-        pageBreakAfter: pageBreakAfter.filter((k) => k !== key),
-    })
-    const restore = (key: WebsiteV3SectionKey) => update([...active, key])
 
     return (
         <div className="flex flex-col h-full">

@@ -54,7 +54,11 @@ module.exports = {
     coverageDirectory: 'coverage',
     transform: {
         '^.+\\.(ts|tsx)$': ['ts-jest', { tsconfig: 'tsconfig.json' }],
+        '^.+\\.js$': ['ts-jest', { tsconfig: { allowJs: true }, isolatedModules: true }],
     },
+    transformIgnorePatterns: [
+        '/node_modules/(?!(htmlparser2|domhandler|domutils|dom-serializer|domelementtype|entities)/)',
+    ],
     // @react-pdf/renderer v4 is ESM-only and depends on yoga-layout (WebAssembly).
     // Neither ESM nor WASM can be loaded by ts-jest in a CommonJS Jest environment.
     // We redirect the import to a hand-written mock that returns a fake PDF buffer,

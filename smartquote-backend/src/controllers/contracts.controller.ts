@@ -5,6 +5,7 @@ import { contractsRepository } from '../repositories/contracts.repository';
 import { pdfService } from '../services/pdf';
 import { successResponse, paginatedResponse } from '../utils/apiResponse';
 import { mapToPDFUser, mapToPDFClient } from '../services/pdf/data-mapper';
+import { pdfContentDisposition } from '../services/pdf/helpers';
 import { NotFoundError, ValidationError } from '../errors/domain.errors';
 import { ContractStatus } from '@prisma/client';
 import { parseQueryInt } from '../utils/queryParsers';
@@ -85,9 +86,11 @@ export class ContractsController {
             res.setHeader('Content-Type', 'application/pdf');
             res.setHeader(
                 'Content-Disposition',
-                `attachment; filename="umowa-${contract.number.replace(/\//g, '-')}.pdf"`,
+                pdfContentDisposition(`umowa-${contract.number}.pdf`),
             );
             res.setHeader('Content-Length', pdfBuffer.length);
+            res.setHeader('Cache-Control', 'private, no-store');
+            res.setHeader('X-Content-Type-Options', 'nosniff');
 
             return res.send(pdfBuffer);
         } catch (err) {

@@ -2,9 +2,11 @@
 // Side-panel editor for the "Strona internetowa v2" template.
 'use client'
 
+import { createSectionActions } from '@/lib/section-actions'
+
 import { useState, useCallback } from 'react'
 import { X, ArrowUp, ArrowDown, Eye, EyeOff, Trash2, Plus } from 'lucide-react'
-import type { WebsiteV2Blocks, WebsiteV2PageBreakKey, WebsiteV2SectionKey } from '@/lib/pdf/website-v2-blocks'
+import type { WebsiteV2Blocks, WebsiteV2SectionKey } from '@/lib/pdf/website-v2-blocks'
 import { ALL_WV2_SECTION_KEYS } from '@/lib/pdf/website-v2-blocks'
 import {
     CoverEditorV2,
@@ -108,33 +110,12 @@ export function WebsiteV2SectionManagerPanel({ blocks, onSave, onClose }: Websit
     const removed = ALL_WV2_SECTION_KEYS.filter(k => !sections.includes(k))
     const pageBreakAfter = draft.pageBreakAfter ?? []
 
-    const move = (i: number, dir: -1 | 1) => {
-        const arr = [...sections]
-        const j = i + dir
-        if (j < 0 || j >= arr.length) return
-        ;[arr[i], arr[j]] = [arr[j], arr[i]]
-        setDraft({ ...draft, sections: arr })
-    }
+    const { move, remove, restore, togglePageBreakAfter } = createSectionActions(draft, setDraft)
 
     const toggle = (key: WebsiteV2SectionKey) => {
         const block = draft[key] as { enabled?: boolean }
         setDraft({ ...draft, [key]: { ...block, enabled: !(block.enabled ?? true) } })
     }
-
-    const togglePageBreakAfter = (key: WebsiteV2PageBreakKey) => {
-        const nextPageBreakAfter = pageBreakAfter.includes(key)
-            ? pageBreakAfter.filter(k => k !== key)
-            : [...pageBreakAfter, key]
-        setDraft({ ...draft, pageBreakAfter: nextPageBreakAfter })
-    }
-
-    const remove = (key: WebsiteV2SectionKey) => setDraft({
-        ...draft,
-        sections: sections.filter(k => k !== key),
-        pageBreakAfter: pageBreakAfter.filter(k => k !== key),
-    })
-
-    const restore = (key: WebsiteV2SectionKey) => setDraft({ ...draft, sections: [...sections, key] })
 
     return (
         <div className="flex h-full flex-col bg-card">

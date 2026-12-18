@@ -2,7 +2,7 @@
 // HTML generator for the "Strona internetowa v3" offer template.
 // Pure function — no side effects, no imports of React/server utilities.
 
-import { buildHtmlDocument, escapeHtml as esc } from './html-shell'
+import { buildHtmlDocument, escapeHtml as esc, safeHref, safeImageSrc } from './html-shell'
 import { withPageBreakAfter } from './section-layout'
 import { mergeWebsiteV3WithDefaults, type WebsiteV3Blocks, type WebsiteV3SectionKey } from './website-v3-blocks'
 
@@ -116,6 +116,16 @@ ${zoom !== 1 ? `body{zoom:${zoom};}` : ''}
   td,th{overflow-wrap:anywhere !important;}
   /* Cap large headings so stress-length text does not consume a full page */
   section h2{font-size:26px !important;line-height:1.35 !important;margin-bottom:22px !important;}
+  .v3-cover{padding:0 !important;min-height:1122px !important;max-height:1122px !important;overflow:hidden !important;}
+  .v3-cover-inner{padding:28px 42px 34px !important;}
+  .v3-cover-hero{padding-top:44px !important;}
+  .v3-cover-hero-badge{margin-bottom:18px !important;}
+  .v3-cover .cover-h1{font-size:48px !important;line-height:1.05 !important;overflow-wrap:anywhere !important;}
+  .v3-cover-client{margin-top:20px !important;}
+  .v3-cover-browser{margin-top:28px !important;}
+  .v3-cover-browser-body{height:220px !important;}
+  .v3-cover-pills{margin-top:24px !important;}
+  .v3-cover-validity{margin-top:14px !important;}
   .pagebreak{break-before:page;page-break-before:always;}
   @page{size:A4;margin:10mm 0;}
 }
@@ -128,11 +138,12 @@ function renderCover(data: WebsiteV3OfferData, blocks: WebsiteV3Blocks, editorMo
     const c = blocks.cover
     const ci = data.user.companyInfo
     const clientName = data.client.company || data.client.name || 'NAZWA FIRMY'
-    const logo = ci?.logoDark || ci?.logoLight || ci?.logo
+    const logo = safeImageSrc(ci?.logoDark || ci?.logoLight || ci?.logo)
     const logoHtml = logo
-        ? `<img src="${esc(logo)}" alt="logo" style="max-width:72px;max-height:52px;object-fit:contain;" />`
+        ? `<img src="${logo}" alt="logo" style="max-width:72px;max-height:52px;object-fit:contain;" />`
         : `<div style="display:flex;align-items:center;justify-content:center;width:48px;height:48px;border:1.5px solid rgba(255,255,255,0.25);border-radius:12px;font-weight:800;font-size:13px;letter-spacing:0.05em;background:rgba(255,255,255,0.06);">${ci?.name ? esc(ci.name.slice(0, 3).toUpperCase()) : 'LOGO'}</div>`
     const website = ci?.website ?? ''
+    const websiteHref = safeHref(website)
     const websiteDisplay = website.replace(/^https?:\/\//, '')
     const offerDate = formatDate(data.createdAt)
     const validUntil = addDays(data.createdAt, c.validityDays)
@@ -142,14 +153,14 @@ function renderCover(data: WebsiteV3OfferData, blocks: WebsiteV3Blocks, editorMo
     ).join('')
 
     const inner = `
-<section class="pdf-full-bleed" style="position:relative;padding:0;background:#0F172A;color:#fff;overflow:hidden;">
+<section class="pdf-full-bleed v3-cover" style="position:relative;padding:0;background:#0F172A;color:#fff;overflow:hidden;">
   <div style="position:absolute;inset:0;background:radial-gradient(60% 55% at 18% 12%,rgba(124,58,237,0.55) 0%,rgba(124,58,237,0) 60%),radial-gradient(55% 60% at 88% 92%,rgba(6,182,212,0.45) 0%,rgba(6,182,212,0) 60%);"></div>
   <div style="position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,0.04) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,0.04) 1px,transparent 1px);background-size:48px 48px;"></div>
-  <div style="position:relative;z-index:2;padding:32px 48px 72px;">
+  <div class="v3-cover-inner" style="position:relative;z-index:2;padding:32px 48px 72px;">
     <nav style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;">
       <div style="display:flex;align-items:center;gap:14px;">
         ${logoHtml}
-        ${website ? `<a href="${esc(website)}" style="font-size:15px;font-weight:600;color:rgba(255,255,255,0.85);border-bottom:1px solid rgba(255,255,255,0.25);padding-bottom:1px;">${esc(websiteDisplay)}</a>` : `<span style="font-size:15px;font-weight:600;color:rgba(255,255,255,0.7);">${esc(ci?.name ?? '')}</span>`}
+        ${websiteHref ? `<a href="${websiteHref}" style="font-size:15px;font-weight:600;color:rgba(255,255,255,0.85);border-bottom:1px solid rgba(255,255,255,0.25);padding-bottom:1px;">${esc(websiteDisplay)}</a>` : `<span style="font-size:15px;font-weight:600;color:rgba(255,255,255,0.7);">${esc(ci?.name ?? '')}</span>`}
       </div>
       <div style="display:flex;align-items:center;gap:10px;padding:9px 18px;border-radius:999px;background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.18);font-size:13px;font-weight:500;letter-spacing:0.02em;">
         <span style="opacity:0.7;">Oferta nr</span><span style="font-weight:700;">${ph(data.number)}</span>
@@ -157,17 +168,17 @@ function renderCover(data: WebsiteV3OfferData, blocks: WebsiteV3Blocks, editorMo
         <span style="opacity:0.7;">${ph(offerDate)}</span>
       </div>
     </nav>
-    <div style="text-align:center;padding:88px 0 0;">
-      <div style="display:inline-flex;align-items:center;gap:8px;padding:7px 16px;border-radius:999px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.16);font-size:12px;font-weight:600;letter-spacing:0.18em;text-transform:uppercase;color:rgba(255,255,255,0.75);margin-bottom:28px;">✦ ${esc(c.badgeLabel)}</div>
+    <div class="v3-cover-hero" style="text-align:center;padding:88px 0 0;">
+      <div class="v3-cover-hero-badge" style="display:inline-flex;align-items:center;gap:8px;padding:7px 16px;border-radius:999px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.16);font-size:12px;font-weight:600;letter-spacing:0.18em;text-transform:uppercase;color:rgba(255,255,255,0.75);margin-bottom:28px;">✦ ${esc(c.badgeLabel)}</div>
       <h1 class="cover-h1" style="margin:0;font-weight:300;font-size:72px;line-height:1.04;letter-spacing:-0.02em;">
         ${esc(c.subtitle)}<br>
         <span class="gradient-text" style="font-weight:800;">${esc(data.title || 'STRONA INTERNETOWA')}</span>
       </h1>
-      <p style="margin:32px 0 0;font-size:13px;font-weight:600;letter-spacing:0.28em;text-transform:uppercase;color:rgba(255,255,255,0.6);">
+      <p class="v3-cover-client" style="margin:32px 0 0;font-size:13px;font-weight:600;letter-spacing:0.28em;text-transform:uppercase;color:rgba(255,255,255,0.6);">
         Przygotowana dla: ${ph(clientName)}
       </p>
     </div>
-    <div style="max-width:760px;margin:56px auto 0;border-radius:16px;overflow:hidden;border:1px solid rgba(255,255,255,0.14);box-shadow:0 30px 80px rgba(0,0,0,0.45),0 0 60px rgba(124,58,237,0.25);">
+    <div class="v3-cover-browser" style="max-width:760px;margin:56px auto 0;border-radius:16px;overflow:hidden;border:1px solid rgba(255,255,255,0.14);box-shadow:0 30px 80px rgba(0,0,0,0.45),0 0 60px rgba(124,58,237,0.25);">
       <div style="display:flex;align-items:center;gap:14px;padding:13px 18px;background:rgba(255,255,255,0.07);border-bottom:1px solid rgba(255,255,255,0.1);">
         <div style="display:flex;gap:8px;">
           <span style="width:12px;height:12px;border-radius:50%;background:#ff5f57;"></span>
@@ -178,7 +189,7 @@ function renderCover(data: WebsiteV3OfferData, blocks: WebsiteV3Blocks, editorMo
           <span style="color:var(--cyan);">🔒</span> ${website ? esc(websiteDisplay) : 'www.twoja-nowa-strona.pl'}
         </div>
       </div>
-      <div style="height:280px;background:linear-gradient(135deg,#1e1b4b 0%,#0F172A 45%,#0c4a6e 100%);position:relative;overflow:hidden;">
+      <div class="v3-cover-browser-body" style="height:280px;background:linear-gradient(135deg,#1e1b4b 0%,#0F172A 45%,#0c4a6e 100%);position:relative;overflow:hidden;">
         <div style="position:absolute;inset:0;background:radial-gradient(40% 60% at 25% 20%,rgba(124,58,237,0.6),transparent 60%),radial-gradient(45% 55% at 80% 85%,rgba(6,182,212,0.55),transparent 60%);"></div>
         <div style="position:absolute;top:36px;left:40px;right:40px;">
           <div style="width:42%;height:18px;border-radius:6px;background:rgba(255,255,255,0.85);"></div>
@@ -192,10 +203,10 @@ function renderCover(data: WebsiteV3OfferData, blocks: WebsiteV3Blocks, editorMo
         </div>
       </div>
     </div>
-    <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:14px;margin-top:48px;">
+    <div class="v3-cover-pills" style="display:flex;flex-wrap:wrap;justify-content:center;gap:14px;margin-top:48px;">
       ${pills}
     </div>
-    <div style="text-align:center;margin-top:24px;font-size:12px;color:rgba(255,255,255,0.45);">
+    <div class="v3-cover-validity" style="text-align:center;margin-top:24px;font-size:12px;color:rgba(255,255,255,0.45);">
       Oferta ważna do: ${ph(validUntil)} · Termin realizacji: ${ph(String(c.deadlineDays))} dni roboczych
     </div>
   </div>
@@ -482,8 +493,9 @@ function renderPortfolio(blocks: WebsiteV3Blocks, editorMode: boolean, num: numb
   </div>
 </div>`
     }).join('')
-    const portfolioLink = b.portfolioUrl
-        ? `<div style="text-align:center;margin-top:36px;"><a href="${esc(b.portfolioUrl)}" style="display:inline-block;padding:13px 30px;border-radius:8px;border:1.5px solid var(--violet);color:var(--violet);font-weight:700;font-size:15px;">Zobacz pełne portfolio</a></div>`
+    const portfolioHref = safeHref(b.portfolioUrl)
+    const portfolioLink = portfolioHref
+        ? `<div style="text-align:center;margin-top:36px;"><a href="${portfolioHref}" style="display:inline-block;padding:13px 30px;border-radius:8px;border:1.5px solid var(--violet);color:var(--violet);font-weight:700;font-size:15px;">Zobacz pełne portfolio</a></div>`
         : ''
     const inner = `
 <section style="position:relative;padding:96px 48px;background:var(--bg-alt);overflow:hidden;">
@@ -600,9 +612,9 @@ function renderFooter(data: WebsiteV3OfferData, blocks: WebsiteV3Blocks, editorM
     const ci = data.user.companyInfo
     const website = ci?.website ?? ''
     const websiteDisplay = website.replace(/^https?:\/\//, '')
-    const logo = ci?.logoDark || ci?.logoLight || ci?.logo
+    const logo = safeImageSrc(ci?.logoDark || ci?.logoLight || ci?.logo)
     const logoHtml = logo
-        ? `<img src="${esc(logo)}" alt="logo" style="max-width:72px;max-height:52px;object-fit:contain;" />`
+        ? `<img src="${logo}" alt="logo" style="max-width:72px;max-height:52px;object-fit:contain;" />`
         : `<div style="display:flex;align-items:center;justify-content:center;width:44px;height:44px;border:1.5px solid rgba(255,255,255,0.4);border-radius:11px;font-weight:800;font-size:12px;">${ci?.name ? esc(ci.name.slice(0, 3).toUpperCase()) : 'LOGO'}</div>`
     const validUntil = addDays(data.createdAt, blocks.cover.validityDays)
     const inner = `
@@ -615,7 +627,7 @@ function renderFooter(data: WebsiteV3OfferData, blocks: WebsiteV3Blocks, editorM
     <div style="margin-top:48px;padding-top:32px;border-top:1px solid rgba(255,255,255,0.2);display:flex;flex-direction:column;align-items:center;gap:14px;">
       <div style="display:flex;align-items:center;gap:12px;">
         ${logoHtml}
-        ${website ? `<a href="${esc(website)}" style="font-weight:600;border-bottom:1px solid rgba(255,255,255,0.4);">${esc(websiteDisplay)}</a>` : ''}
+        ${safeHref(website) ? `<a href="${safeHref(website)}" style="font-weight:600;border-bottom:1px solid rgba(255,255,255,0.4);">${esc(websiteDisplay)}</a>` : ''}
       </div>
       <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px 24px;font-size:15px;color:rgba(255,255,255,0.92);">
         ${data.user.email ? `<span>✉ ${esc(data.user.email)}</span>` : ''}

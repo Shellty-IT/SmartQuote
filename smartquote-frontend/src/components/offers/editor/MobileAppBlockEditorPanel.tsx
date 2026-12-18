@@ -2,9 +2,11 @@
 // Side panel + section manager for "Aplikacja mobilna - zaawansowana".
 'use client'
 
+import { createSectionActions } from '@/lib/section-actions'
+
 import { Layers, X, ChevronUp, ChevronDown, Eye, EyeOff, ArrowRight } from 'lucide-react'
 import { Button } from '@/components/ui'
-import type { MobileAppBlocks, MobileAppPageBreakKey, MobileAppSectionKey } from '@/lib/pdf/mobile-app-blocks'
+import type { MobileAppBlocks, MobileAppSectionKey } from '@/lib/pdf/mobile-app-blocks'
 import {
     CoverEditor, FooterEditor, VisionEditor, PlatformEditor, ScopeEditor,
     ArchitectureEditor, TimelineEditor, PricingEditor, PostLaunchEditor, AboutEditor,
@@ -76,34 +78,7 @@ function MobileAppSectionManagerPanel({
     const deleted = ALL_SECTION_KEYS.filter(k => !active.includes(k))
     const pageBreakAfter = blocks.pageBreakAfter ?? []
 
-    function move(idx: number, dir: -1 | 1) {
-        const next = [...active]
-        const target = idx + dir
-        if (target < 0 || target >= next.length) return
-        ;[next[idx], next[target]] = [next[target], next[idx]]
-        onChange({ ...blocks, sections: next })
-    }
-
-    function remove(key: MobileAppSectionKey) {
-        onChange({
-            ...blocks,
-            sections: active.filter(k => k !== key),
-            pageBreakAfter: pageBreakAfter.filter(k => k !== key),
-        })
-    }
-
-    function restore(key: MobileAppSectionKey) {
-        onChange({ ...blocks, sections: [...active, key] })
-    }
-
-    function togglePageBreakAfter(key: MobileAppPageBreakKey) {
-        onChange({
-            ...blocks,
-            pageBreakAfter: pageBreakAfter.includes(key)
-                ? pageBreakAfter.filter(k => k !== key)
-                : [...pageBreakAfter, key],
-        })
-    }
+    const { move, remove, restore, togglePageBreakAfter } = createSectionActions(blocks, onChange)
 
     return (
         <div className="flex flex-col h-full">

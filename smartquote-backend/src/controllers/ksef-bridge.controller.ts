@@ -39,7 +39,7 @@ export class KsefBridgeController {
         try {
             const parsed = ksefSendSchema.safeParse({ body: req.body, query: req.query, params: req.params });
             if (!parsed.success) {
-                const firstError = parsed.error.errors[0];
+                const firstError = parsed.error.issues[0];
                 return errorResponse(res, 'VALIDATION_ERROR', firstError.message, 400);
             }
 
@@ -125,7 +125,7 @@ export class KsefBridgeController {
 
             const parsed = ksefWebhookSchema.safeParse({ body: req.body, query: req.query, params: req.params });
             if (!parsed.success) {
-                const firstError = parsed.error.errors[0];
+                const firstError = parsed.error.issues[0];
                 return errorResponse(res, 'VALIDATION_ERROR', firstError.message, 400);
             }
 

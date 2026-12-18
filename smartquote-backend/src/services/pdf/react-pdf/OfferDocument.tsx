@@ -1,7 +1,7 @@
 import React from 'react'
 import { Document, Page, View, Text, Image, StyleSheet } from '@react-pdf/renderer'
 import { PDFOffer } from '../types'
-import { txt, money, date, statusMap, groupItemsByVariant } from '../helpers'
+import { txt, money, date, statusMap, groupItemsByVariant, pdfImageDataUri } from '../helpers'
 import { HtmlContent } from './html-content'
 import './fonts'
 
@@ -185,9 +185,7 @@ const s = StyleSheet.create({
 function OfferHeader({ offer }: { offer: PDFOffer }) {
     const companyName = txt(offer.user.company || offer.user.name || offer.user.email)
     const website = offer.user.website ? offer.user.website.replace(/^https?:\/\//, '') : null
-    const logoSrc = offer.user.logo
-        ? `data:image/png;base64,${offer.user.logo.replace(/^data:image\/\w+;base64,/, '')}`
-        : null
+    const logoSrc = pdfImageDataUri(offer.user.logo)
     return (
         <View style={s.header}>
             {/* Left — offer identity */}

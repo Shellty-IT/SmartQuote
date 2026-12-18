@@ -1,7 +1,7 @@
 import React from 'react'
 import { Document, Page, View, Text, Image, StyleSheet } from '@react-pdf/renderer'
 import { PDFContract } from '../types'
-import { txt, money, date, contractStatusMap, groupItemsByVariant } from '../helpers'
+import { txt, money, date, contractStatusMap, groupItemsByVariant, pdfImageDataUri } from '../helpers'
 import { HtmlContent } from './html-content'
 import './fonts'
 
@@ -127,12 +127,13 @@ const s = StyleSheet.create({
 
 function ContractHeader({ contract }: { contract: PDFContract }) {
     const companyName = txt(contract.user.company || contract.user.name || contract.user.email)
+    const logoSrc = pdfImageDataUri(contract.user.logo)
     return (
         <View style={s.header}>
             <View>
-                {contract.user.logo ? (
+                {logoSrc ? (
                     <Image
-                        src={`data:image/png;base64,${contract.user.logo.replace(/^data:image\/\w+;base64,/, '')}`}
+                        src={logoSrc}
                         style={s.headerLogo}
                     />
                 ) : (

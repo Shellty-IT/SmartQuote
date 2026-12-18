@@ -1,6 +1,8 @@
 // src/lib/pdf/contract-short-blocks.ts
 // Type definitions and default values for the "Umowa — Krótka" contract template.
 
+import { filterValidKeys, mergeBlock } from './block-merge'
+
 export type ContractSectionKey =
     | 'parties'
     | 'subject'
@@ -304,23 +306,19 @@ export function buildDefaultContractBlocks(): ContractShortBlocks {
     }
 }
 
+const validSet = new Set<string>(ALL_CONTRACT_SECTION_KEYS)
+const validPageBreakSet = new Set<string>(['header', ...ALL_CONTRACT_SECTION_KEYS])
+
 export function mergeContractWithDefaults(
     saved: Partial<ContractShortBlocks> | null | undefined,
 ): ContractShortBlocks {
     const defaults = buildDefaultContractBlocks()
     if (!saved) return defaults
 
-    const validSet = new Set<string>(ALL_CONTRACT_SECTION_KEYS)
-    const validPageBreakSet = new Set<string>(['header', ...ALL_CONTRACT_SECTION_KEYS])
-    const filterValid = (arr: ContractSectionKey[]) =>
-        (arr ?? []).filter((k) => validSet.has(k))
-    const filterValidPageBreak = (arr: ContractPageBreakKey[]) =>
-        (arr ?? []).filter((k) => validPageBreakSet.has(k))
-
     return {
         version: 1,
-        sections: Array.isArray(saved.sections) ? filterValid(saved.sections) : defaults.sections,
-        pageBreakAfter: Array.isArray(saved.pageBreakAfter) ? filterValidPageBreak(saved.pageBreakAfter) : defaults.pageBreakAfter,
+        sections: filterValidKeys(saved.sections, defaults.sections, validSet),
+        pageBreakAfter: filterValidKeys(saved.pageBreakAfter, defaults.pageBreakAfter, validPageBreakSet),
         header: { ...defaults.header, ...saved.header },
         parties: {
             ...defaults.parties,
@@ -328,31 +326,15 @@ export function mergeContractWithDefaults(
             contractor: { ...defaults.parties.contractor, ...saved.parties?.contractor },
             client: { ...defaults.parties.client, ...saved.parties?.client },
         },
-        subject: {
-            ...defaults.subject,
-            ...saved.subject,
-            scopeItems: saved.subject?.scopeItems ?? defaults.subject.scopeItems,
-        },
+        subject: mergeBlock(defaults.subject, saved.subject, ['scopeItems']),
         deadline: { ...defaults.deadline, ...saved.deadline },
         payment: { ...defaults.payment, ...saved.payment },
         obligations: { ...defaults.obligations, ...saved.obligations },
         acceptance: { ...defaults.acceptance, ...saved.acceptance },
-        copyright: {
-            ...defaults.copyright,
-            ...saved.copyright,
-            items: saved.copyright?.items ?? defaults.copyright.items,
-        },
+        copyright: mergeBlock(defaults.copyright, saved.copyright, ['items']),
         warranty: { ...defaults.warranty, ...saved.warranty },
-        confidentiality: {
-            ...defaults.confidentiality,
-            ...saved.confidentiality,
-            items: saved.confidentiality?.items ?? defaults.confidentiality.items,
-        },
-        finalProvisions: {
-            ...defaults.finalProvisions,
-            ...saved.finalProvisions,
-            items: saved.finalProvisions?.items ?? defaults.finalProvisions.items,
-        },
+        confidentiality: mergeBlock(defaults.confidentiality, saved.confidentiality, ['items']),
+        finalProvisions: mergeBlock(defaults.finalProvisions, saved.finalProvisions, ['items']),
         signatures: { ...defaults.signatures, ...saved.signatures },
     }
 }

@@ -8,14 +8,14 @@ import {
     type ContractShortBlocks,
     type ContractSectionKey,
 } from './contract-short-blocks'
-import { buildHtmlDocument, buildContractPageRule, escapeHtml as esc } from './html-shell'
+import { buildHtmlDocument, buildContractPageRule, escapeHtml as esc, safeImageSrc, sanitizeInlineHtml } from './html-shell'
 import { withPageBreakAfter } from './section-layout'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-/** Pass-through for pre-sanitised HTML (e.g. items with <strong> tags) */
+/** Keep supported emphasis tags, but never trust persisted editor HTML. */
 function rawHtml(s: string | null | undefined): string {
-    return s ?? ''
+    return sanitizeInlineHtml(s)
 }
 
 // Puppeteer PDF generation only embeds the WOFF subset in embedded-fonts.ts, whose
@@ -252,13 +252,13 @@ function sectionAttr(key: ContractSectionKey, disabled: boolean, active: boolean
 
 function renderHeader(blocks: ContractShortBlocks, editorMode: boolean, activeSection: string | null): string {
     const h = blocks.header
-    const logoUrl = h.logoUrl || h.logoDarkUrl
+    const logoUrl = safeImageSrc(h.logoUrl || h.logoDarkUrl)
     const attr = editorMode
         ? ` data-sq-section="header"${activeSection === 'header' ? ' class="sq-active"' : ''}`
         : ''
     return `
   <div class="c-header"${attr}>
-    ${logoUrl ? `<img class="c-header-logo" src="${esc(logoUrl)}" alt="Logo firmy" />` : ''}
+    ${logoUrl ? `<img class="c-header-logo" src="${logoUrl}" alt="Logo firmy" />` : ''}
     <div class="c-kicker">${esc(h.kicker)}</div>
     <div class="c-title">${esc(h.title)}</div>
     <div class="c-meta">

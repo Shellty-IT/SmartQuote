@@ -2,6 +2,8 @@
 // Block types and defaults for the "Wsparcie" (IT Support / SLA) offer template.
 // Visual design based on "Opieka IT SLA" template — ocean navy + emerald green.
 
+import { filterValidKeys } from './block-merge'
+
 export type SupportSectionKey =
     | 'benefits'
     | 'packages'
@@ -415,18 +417,15 @@ export function buildDefaultSupportBlocks(): SupportBlocks {
 
 // ── Merge ─────────────────────────────────────────────────────────────────────
 
+const validSections = new Set<SupportSectionKey>(['benefits', 'packages', 'scope', 'sla', 'process', 'pricing'])
+const validPageBreaks = new Set<SupportPageBreakKey>(['cover', 'benefits', 'packages', 'scope', 'sla', 'process', 'pricing'])
+
 export function mergeSupportWithDefaults(saved: Partial<SupportBlocks>): SupportBlocks {
     const d = buildDefaultSupportBlocks()
-    const validSections = new Set<SupportSectionKey>(['benefits', 'packages', 'scope', 'sla', 'process', 'pricing'])
-    const validPageBreaks = new Set<SupportPageBreakKey>(['cover', 'benefits', 'packages', 'scope', 'sla', 'process', 'pricing'])
     return {
         version: 1,
-        sections: Array.isArray(saved.sections)
-            ? (saved.sections.filter(s => validSections.has(s)) as SupportSectionKey[])
-            : d.sections,
-        pageBreakAfter: Array.isArray(saved.pageBreakAfter)
-            ? (saved.pageBreakAfter.filter(s => validPageBreaks.has(s)) as SupportPageBreakKey[])
-            : d.pageBreakAfter,
+        sections: filterValidKeys(saved.sections, d.sections, validSections),
+        pageBreakAfter: filterValidKeys(saved.pageBreakAfter, d.pageBreakAfter, validPageBreaks),
         cover: saved.cover ? { ...d.cover, ...saved.cover } : d.cover,
         footer: saved.footer ? { ...d.footer, ...saved.footer } : d.footer,
         benefits: saved.benefits ? { ...d.benefits, ...saved.benefits } : d.benefits,

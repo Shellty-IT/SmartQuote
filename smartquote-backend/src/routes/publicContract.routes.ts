@@ -22,7 +22,7 @@ const signContractSchema = z.object({
         signatureImage: z.string()
             .max(2 * 1024 * 1024, 'Podpis jest za duży')
             .refine(
-                (val) => val.startsWith('data:image/'),
+                (val) => /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(val),
                 'Nieprawidłowy format podpisu'
             ),
     }),

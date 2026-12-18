@@ -353,6 +353,11 @@ export async function assertPreviewRenders(
     }
     page.on('console', onConsole)
 
+    const previewRoute = `**${previewPath}`
+    await page.route(previewRoute, (route) =>
+        route.continue({ headers: { ...route.request().headers(), 'x-vercel-skip-toolbar': '1' } }),
+    )
+
     try {
         const response = await page.goto(previewPath, { waitUntil: 'networkidle', timeout: 30_000 })
         expect(response?.status() ?? 0, `goto ${previewPath} failed`).toBeLessThan(500)
@@ -370,6 +375,7 @@ export async function assertPreviewRenders(
         ).toBeLessThanOrEqual(allowedErrors)
     } finally {
         page.off('console', onConsole)
+        await page.unroute(previewRoute)
     }
 }
 

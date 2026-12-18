@@ -84,7 +84,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 <main className="sq-dashboard-content relative flex-1 overflow-x-hidden transition-all duration-300">
                     {/* Subtle mesh gradient top overlay */}
                     <div className="pointer-events-none absolute inset-x-0 top-0 h-[320px] bg-gradient-mesh opacity-50" />
-                    <div className="relative">{children}</div>
+                    <div className="relative pb-24">{children}</div>
                 </main>
             </div>
 

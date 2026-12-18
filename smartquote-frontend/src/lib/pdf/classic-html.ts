@@ -3,7 +3,7 @@
 // Replicates the react-pdf OfferDocument layout in pure HTML/CSS for Puppeteer.
 // Design: teal #0891b2 header + slate body — formal business offer.
 
-import { buildHtmlDocument, escapeHtml as esc } from './html-shell'
+import { buildHtmlDocument, escapeHtml as esc, safeImageSrc } from './html-shell'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -142,8 +142,9 @@ function renderHeader(d: ClassicOfferData): string {
     const company = d.user.company || d.user.name || d.user.email
     const website = d.user.website?.replace(/^https?:\/\//, '') ?? null
 
-    const logoHtml = d.user.logo
-        ? `<img src="${esc(d.user.logo)}" alt="Logo" style="max-height:36px;max-width:130px;object-fit:contain;object-position:right center;display:block;margin-bottom:3px;" />`
+    const logoSrc = safeImageSrc(d.user.logo)
+    const logoHtml = logoSrc
+        ? `<img src="${logoSrc}" alt="Logo" style="max-height:36px;max-width:130px;object-fit:contain;object-position:right center;display:block;margin-bottom:3px;" />`
         : ''
 
     return `

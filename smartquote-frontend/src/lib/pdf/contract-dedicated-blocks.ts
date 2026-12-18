@@ -1,6 +1,8 @@
 // src/lib/pdf/contract-dedicated-blocks.ts
 // Block types and defaults for the "System dedykowany" contract template.
 
+import { filterValidKeys } from './block-merge'
+
 export type DedicatedSectionKey =
     | 'parties' | 'subject' | 'phases' | 'spec' | 'obligations' | 'timeline'
     | 'payment' | 'scopeCreep' | 'acceptance' | 'infrastructure' | 'gdpr'
@@ -251,12 +253,8 @@ export function mergeDedicatedWithDefaults(
         ...def,
         ...saved,
         version: 1,
-        sections: Array.isArray(saved.sections)
-            ? (saved.sections as string[]).filter((k): k is DedicatedSectionKey => validSet.has(k as DedicatedSectionKey))
-            : def.sections,
-        pageBreakAfter: Array.isArray(saved.pageBreakAfter)
-            ? (saved.pageBreakAfter as string[]).filter((k): k is DedicatedPageBreakKey => validPageBreakSet.has(k as DedicatedPageBreakKey))
-            : def.pageBreakAfter,
+        sections: filterValidKeys(saved.sections, def.sections, validSet),
+        pageBreakAfter: filterValidKeys(saved.pageBreakAfter, def.pageBreakAfter, validPageBreakSet),
         header: { ...def.header, ...(saved.header ?? {}) },
         parties: {
             contractor: { ...def.parties.contractor, ...(saved.parties?.contractor ?? {}) },

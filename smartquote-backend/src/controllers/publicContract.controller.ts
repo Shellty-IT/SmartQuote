@@ -5,6 +5,7 @@ import { pdfService } from '../services/pdf';
 import { publicContractService } from '../services/publicContract.service';
 import { successResponse, errorResponse } from '../utils/apiResponse';
 import { mapToPDFUser, mapToPDFClient } from '../services/pdf/data-mapper';
+import { pdfContentDisposition } from '../services/pdf/helpers';
 
 class PublicContractController {
     async getContract(req: Request<{ token: string }>, res: Response) {
@@ -161,8 +162,10 @@ class PublicContractController {
             const pdfBuffer = await pdfService.generateContractPDF(pdfContract as any);
 
             res.setHeader('Content-Type', 'application/pdf');
-            res.setHeader('Content-Disposition', `attachment; filename="umowa-${contract.number.replace(/\//g, '-')}.pdf"`);
+            res.setHeader('Content-Disposition', pdfContentDisposition(`umowa-${contract.number}.pdf`));
             res.setHeader('Content-Length', pdfBuffer.length);
+            res.setHeader('Cache-Control', 'private, no-store');
+            res.setHeader('X-Content-Type-Options', 'nosniff');
 
             return res.send(pdfBuffer);
         } catch (error: unknown) {

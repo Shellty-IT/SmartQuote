@@ -6,12 +6,13 @@ export async function login(page: Page) {
         localStorage.setItem('smartquote-lang', 'pl');
     });
 
-    await page.goto('/', { timeout: 120000 });
-    await page.waitForLoadState('domcontentloaded');
-
-    if (page.url().includes('/dashboard')) {
+    const session = await page.request.get('/api/auth/session');
+    if (session.ok() && (await session.json())?.accessToken) {
         return;
     }
+
+    await page.goto('/', { timeout: 120000 });
+    await page.waitForLoadState('domcontentloaded');
 
     const emailInput = page.locator('input[type="email"]');
     await emailInput.waitFor({ state: 'visible', timeout: 120000 });
@@ -97,22 +98,24 @@ export async function createAndPublishOffer(
     await firstClient.click();
     await page.getByTestId('offer-next-button').click();
 
-    // New: type_choice step (classic is the default — just advance through it)
+    // Classic creation uses the document editor after the type choice.
     const typeChoiceStep = page.getByTestId('offer-step-type-choice');
     await typeChoiceStep.waitFor({ state: 'visible', timeout: 5000 });
     await page.getByTestId('offer-next-button').click();
 
-    const titleInput = page.getByTestId('offer-title-input');
+    const preview = page.frameLocator('iframe[title="Podgląd oferty klasycznej"]');
+    await preview.locator('[data-key="info"]').first().click();
+    const titleInput = page.getByPlaceholder('np. Oferta — Nazwa Firmy…');
     await titleInput.waitFor({ state: 'visible', timeout: 5000 });
     await titleInput.fill(title);
 
     if (options?.requireAuditTrail) {
-        const auditCheckbox = page.getByTestId('offer-audit-trail-checkbox');
+        const auditCheckbox = page.getByRole('checkbox', { name: /wymagaj śladu audytowego/i });
         await auditCheckbox.scrollIntoViewIfNeeded();
         await auditCheckbox.check({ force: true });
     }
 
-    await page.getByTestId('offer-next-button').click();
+    await preview.locator('[data-key="items"]').click();
 
     const itemNameInput = page.getByTestId('offer-item-name-0');
     await itemNameInput.waitFor({ state: 'visible', timeout: 5000 });

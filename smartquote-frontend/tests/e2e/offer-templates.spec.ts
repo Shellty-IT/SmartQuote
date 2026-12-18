@@ -167,11 +167,14 @@ test.describe('Template: classic', () => {
 
     test('PDF is a valid, complete file with correct content-type', async ({ page }) => {
         // Classic has no /preview route — PDF is the only endpoint to validate.
-        // A 5-item offer with description/terms should produce at least 60 KB.
+        // Font subsetting and Chromium versions change file size; verify every
+        // item and both text sections instead of assuming a 60 KB minimum.
         await assertValidPdf(page, `/api/offers/${state.offerId}/pdf/classic`, {
-            minBytes: 60_000,
-            // Item names are ASCII-only — reliably extractable from Puppeteer PDF
-            expectedTexts: ['E2E-Item1-Implementacja', 'E2E-Item2-Projekt'],
+            expectedTexts: [
+                'E2E-Item1-Implementacja', 'E2E-Item2-Projekt', 'E2E-Item3-Wdrożenie',
+                'E2E-Item4-WariantBasic', 'E2E-Item5-WariantPremium',
+                'E2E-ClassicDescription', 'E2E-ClassicTerms',
+            ],
         })
     })
 })

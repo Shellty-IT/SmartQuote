@@ -1,6 +1,8 @@
 // src/lib/pdf/contract-mobile-blocks.ts
 // Block types and defaults for the "Aplikacja mobilna" contract template.
 
+import { filterValidKeys } from './block-merge'
+
 export type MobileSectionKey =
     | 'parties' | 'subject' | 'scope' | 'obligations' | 'timeline' | 'payment'
     | 'revisions' | 'acceptance' | 'repository' | 'backend' | 'gdpr'
@@ -249,12 +251,8 @@ export function mergeMobileWithDefaults(
         ...def,
         ...saved,
         version: 1,
-        sections: Array.isArray(saved.sections)
-            ? (saved.sections as string[]).filter((k): k is MobileSectionKey => validSet.has(k as MobileSectionKey))
-            : def.sections,
-        pageBreakAfter: Array.isArray(saved.pageBreakAfter)
-            ? (saved.pageBreakAfter as string[]).filter((k): k is MobilePageBreakKey => validPageBreakSet.has(k as MobilePageBreakKey))
-            : def.pageBreakAfter,
+        sections: filterValidKeys(saved.sections, def.sections, validSet),
+        pageBreakAfter: filterValidKeys(saved.pageBreakAfter, def.pageBreakAfter, validPageBreakSet),
         header: { ...def.header, ...(saved.header ?? {}) },
         parties: {
             contractor: { ...def.parties.contractor, ...(saved.parties?.contractor ?? {}) },

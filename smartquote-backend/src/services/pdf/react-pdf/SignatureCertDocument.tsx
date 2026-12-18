@@ -1,7 +1,7 @@
 import React from 'react'
 import { Document, Page, View, Text, Image, StyleSheet } from '@react-pdf/renderer'
 import { PDFContract, PDFSignatureLog } from '../types'
-import { txt, money, dateTime } from '../helpers'
+import { txt, money, dateTime, pdfImageDataUri } from '../helpers'
 import './fonts'
 
 const PRIMARY = '#059669'
@@ -190,9 +190,7 @@ function SignatureCertContent({
     const uaTruncated =
         log.userAgent.length > uaMaxLength ? log.userAgent.slice(0, uaMaxLength) + '...' : log.userAgent
 
-    const signatureSrc = log.signatureImage.startsWith('data:')
-        ? log.signatureImage
-        : `data:image/png;base64,${log.signatureImage}`
+    const signatureSrc = pdfImageDataUri(log.signatureImage)
 
     return (
         <Page size="A4" style={s.page}>

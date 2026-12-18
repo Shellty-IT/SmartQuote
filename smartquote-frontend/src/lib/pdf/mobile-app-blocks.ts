@@ -2,6 +2,8 @@
 // Block types and defaults for the "Aplikacja mobilna - zaawansowana" offer template.
 // Visual design: deep indigo #1E1B4B + rose #F43F5E + indigo-light #818CF8.
 
+import { filterValidKeys } from './block-merge'
+
 export type MobileAppSectionKey =
     | 'vision'
     | 'platform'
@@ -488,18 +490,15 @@ export function buildDefaultMobileAppBlocks(): MobileAppBlocks {
 
 // ── Merge ─────────────────────────────────────────────────────────────────────
 
+const validSections = new Set<MobileAppSectionKey>(['vision', 'platform', 'scope', 'architecture', 'timeline', 'pricing', 'postlaunch', 'about'])
+const validPageBreaks = new Set<MobileAppPageBreakKey>(['cover', 'vision', 'platform', 'scope', 'architecture', 'timeline', 'pricing', 'postlaunch', 'about'])
+
 export function mergeMobileAppWithDefaults(saved: Partial<MobileAppBlocks>): MobileAppBlocks {
     const d = buildDefaultMobileAppBlocks()
-    const validSections = new Set<MobileAppSectionKey>(['vision', 'platform', 'scope', 'architecture', 'timeline', 'pricing', 'postlaunch', 'about'])
-    const validPageBreaks = new Set<MobileAppPageBreakKey>(['cover', 'vision', 'platform', 'scope', 'architecture', 'timeline', 'pricing', 'postlaunch', 'about'])
     return {
         version: 1,
-        sections: Array.isArray(saved.sections)
-            ? (saved.sections.filter(s => validSections.has(s)) as MobileAppSectionKey[])
-            : d.sections,
-        pageBreakAfter: Array.isArray(saved.pageBreakAfter)
-            ? (saved.pageBreakAfter.filter(s => validPageBreaks.has(s)) as MobileAppPageBreakKey[])
-            : d.pageBreakAfter,
+        sections: filterValidKeys(saved.sections, d.sections, validSections),
+        pageBreakAfter: filterValidKeys(saved.pageBreakAfter, d.pageBreakAfter, validPageBreaks),
         cover: saved.cover ? { ...d.cover, ...saved.cover } : d.cover,
         footer: saved.footer ? { ...d.footer, ...saved.footer } : d.footer,
         vision: saved.vision ? { ...d.vision, ...saved.vision } : d.vision,

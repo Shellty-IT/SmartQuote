@@ -1,6 +1,8 @@
 // src/lib/pdf/website-v3-blocks.ts
 // Block types and defaults for the "Strona internetowa v3" offer template.
 
+import { filterValidKeys } from './block-merge'
+
 export type WebsiteV3SectionKey =
     | 'needs'
     | 'packages'
@@ -444,12 +446,8 @@ export function mergeWebsiteV3WithDefaults(
 
     return {
         version: 1,
-        sections: Array.isArray(saved.sections)
-            ? (saved.sections.filter((s) => VALID_SECTIONS.has(s)) as WebsiteV3SectionKey[])
-            : defaults.sections,
-        pageBreakAfter: Array.isArray(saved.pageBreakAfter)
-            ? (saved.pageBreakAfter.filter((s) => VALID_PAGE_BREAK_KEYS.has(s)) as WebsiteV3PageBreakKey[])
-            : defaults.pageBreakAfter,
+        sections: filterValidKeys(saved.sections, defaults.sections, VALID_SECTIONS),
+        pageBreakAfter: filterValidKeys(saved.pageBreakAfter, defaults.pageBreakAfter, VALID_PAGE_BREAK_KEYS),
         cover: { ...defaults.cover, ...(saved.cover ?? {}) },
         footer: { ...defaults.footer, ...(saved.footer ?? {}) },
         needs: { ...defaults.needs, ...(saved.needs ?? {}) },
