@@ -28,12 +28,12 @@ export default async function globalSetup(config: FullConfig): Promise<void> {
 
     try {
         if (bypassSecret) {
-            await context.get(origin);
+            const response = await context.get(origin);
+            if (!response.ok() || new URL(response.url()).origin !== origin) {
+                throw new Error(`Vercel protection bypass failed for ${origin}: HTTP ${response.status()}`);
+            }
         }
         const { cookies } = await context.storageState();
-        if (bypassSecret && cookies.length === 0) {
-            throw new Error(`Vercel did not set a protection bypass cookie for ${origin}`);
-        }
 
         const origins = [{ origin, localStorage: [{ name: 'smartquote-lang', value: 'pl' }] }];
         const loginContext = await browser.newContext({ baseURL, storageState: { cookies, origins } });
