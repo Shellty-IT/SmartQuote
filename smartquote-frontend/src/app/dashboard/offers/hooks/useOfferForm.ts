@@ -34,7 +34,7 @@ export function calculateItemTotal(item: ExtendedOfferItem): OfferTotalsData {
     const quantity = item.quantity || 0;
     const unitPrice = item.unitPrice || 0;
     const discount = item.discount || 0;
-    const vatRate = item.vatRate || 23;
+    const vatRate = item.vatRate ?? 23;
 
     const discountMultiplier = 1 - discount / 100;
     const totalNet = quantity * unitPrice * discountMultiplier;
@@ -260,16 +260,18 @@ export function useOfferForm(options?: { initialData?: Offer }) {
                 variantName: item.variantName ?? '',
             }));
 
-            setItems(templateItems);
+            setItems((prev) => [...prev.filter((item) => item.name.trim()), ...templateItems]);
 
-            if (!offerDetails.paymentDays || offerDetails.paymentDays === defaultOfferDetails.paymentDays) {
-                setOfferDetails((prev) => ({
+            setOfferDetails((prev) => {
+                const hasDefaultPaymentDays = prev.paymentDays === defaultOfferDetails.paymentDays;
+                const hasDefaultTerms = !prev.terms || prev.terms === tr.details.termsDefault;
+                return {
                     ...prev,
-                    paymentDays: template.defaultPaymentDays,
-                    terms: prev.terms || template.defaultTerms || '',
+                    paymentDays: hasDefaultPaymentDays ? template.defaultPaymentDays : prev.paymentDays,
+                    terms: (hasDefaultTerms && template.defaultTerms) || prev.terms,
                     notes: prev.notes || template.defaultNotes || '',
-                }));
-            }
+                };
+            });
 
             toast.success(
                 tr.toasts.templateApplied,
@@ -278,7 +280,7 @@ export function useOfferForm(options?: { initialData?: Offer }) {
                     .replace('{name}', template.name)
             );
         },
-        [offerDetails.paymentDays, toast, tr.toasts.templateApplied, tr.toasts.templateAppliedDesc]
+        [toast, tr.details.termsDefault, tr.toasts.templateApplied, tr.toasts.templateAppliedDesc]
     );
 
     const canProceed = useCallback(() => {

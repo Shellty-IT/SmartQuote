@@ -106,7 +106,7 @@ export default function OfferItemForm({
                 />
                 <Select
                     label={f.vat}
-                    value={String(item.vatRate || 23)}
+                    value={String(item.vatRate ?? 23)}
                     onChange={(e) => onUpdate(index, 'vatRate', parseInt(e.target.value))}
                     options={VAT_RATES}
                 />
