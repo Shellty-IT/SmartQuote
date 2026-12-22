@@ -1,107 +1,64 @@
 // src/controllers/email-composer.controller.ts
-import { Response } from 'express';
+import { NextFunction, Response } from 'express';
 import { emailComposerService } from '../services/email-composer.service';
-import { successResponse, errorResponse } from '../utils/apiResponse';
+import { successResponse } from '../utils/apiResponse';
 import { parseQueryInt } from '../utils/queryParsers';
 import type { AuthenticatedRequest, EmailLogStatus } from '../types';
 
 export const emailComposerController = {
-    async sendEmail(req: AuthenticatedRequest, res: Response): Promise<void> {
+    async sendEmail(req: AuthenticatedRequest, res: Response, next: NextFunction) {
         try {
-            const userId = req.user!.id;
-            const result = await emailComposerService.sendEmail(userId, req.body);
+            const result = await emailComposerService.sendEmail(req.user!.id, req.body);
 
             if (result.status === 'FAILED') {
-                res.status(200).json({
-                    success: true,
-                    data: {
-                        id: result.id,
-                        status: result.status,
-                        warning: 'Wiadomość nie została wysłana - sprawdź konfigurację SMTP',
-                        errorDetail: result.errorMessage,
-                    },
+                return successResponse(res, {
+                    id: result.id,
+                    status: result.status,
+                    warning: 'Wiadomość nie została wysłana - sprawdź konfigurację SMTP',
+                    errorDetail: result.errorMessage,
                 });
-                return;
             }
 
-            res.status(201).json({ success: true, data: result });
-        } catch (err: unknown) {
-            const message = err instanceof Error ? err.message : 'Błąd wysyłki';
-
-            if (message === 'SMTP_NOT_CONFIGURED') {
-                res.status(422).json({
-                    success: false,
-                    error: 'SMTP_NOT_CONFIGURED',
-                    message: 'Brak konfiguracji SMTP. Przejdź do Ustawienia → SMTP aby skonfigurować skrzynkę pocztową.',
-                });
-                return;
-            }
-
-            res.status(500).json({ success: false, error: 'SEND_EMAIL_ERROR', message });
+            return successResponse(res, result, 201);
+        } catch (err) {
+            next(err);
         }
     },
 
-    async sendDraft(req: AuthenticatedRequest, res: Response): Promise<void> {
+    async sendDraft(req: AuthenticatedRequest, res: Response, next: NextFunction) {
         try {
-            const userId = req.user!.id;
-            const { id } = req.params;
-            const result = await emailComposerService.sendDraft(userId, id);
-            res.json({ success: true, data: result });
-        } catch (err: unknown) {
-            const message = err instanceof Error ? err.message : 'Błąd wysyłki szkicu';
-
-            if (message === 'SMTP_NOT_CONFIGURED') {
-                res.status(422).json({
-                    success: false,
-                    error: 'SMTP_NOT_CONFIGURED',
-                    message: 'Brak konfiguracji SMTP. Przejdź do Ustawienia → SMTP aby skonfigurować skrzynkę pocztową.',
-                });
-                return;
-            }
-
-            res.status(500).json({ success: false, error: 'SEND_DRAFT_ERROR', message });
+            const result = await emailComposerService.sendDraft(req.user!.id, req.params.id);
+            return successResponse(res, result);
+        } catch (err) {
+            next(err);
         }
     },
 
-    async updateDraft(req: AuthenticatedRequest, res: Response): Promise<void> {
+    async updateDraft(req: AuthenticatedRequest, res: Response, next: NextFunction) {
         try {
-            const userId = req.user!.id;
-            const { id } = req.params;
-            const result = await emailComposerService.updateDraft(userId, id, req.body);
-            res.json({ success: true, data: result });
-        } catch (err: unknown) {
-            const message = err instanceof Error ? err.message : 'Błąd aktualizacji szkicu';
-            res.status(500).json({ success: false, error: 'UPDATE_DRAFT_ERROR', message });
+            const result = await emailComposerService.updateDraft(req.user!.id, req.params.id, req.body);
+            return successResponse(res, result);
+        } catch (err) {
+            next(err);
         }
     },
 
-    async deleteEmailLog(req: AuthenticatedRequest, res: Response): Promise<void> {
+    async deleteEmailLog(req: AuthenticatedRequest, res: Response, next: NextFunction) {
         try {
-            const userId = req.user!.id;
-            const { id } = req.params;
-            await emailComposerService.deleteEmailLog(userId, id);
-            res.json({ success: true, data: { deleted: true } });
-        } catch (err: unknown) {
-            const message = err instanceof Error ? err.message : 'Błąd usuwania';
-            res.status(500).json({ success: false, error: 'DELETE_EMAIL_ERROR', message });
+            await emailComposerService.deleteEmailLog(req.user!.id, req.params.id);
+            return successResponse(res, { deleted: true });
+        } catch (err) {
+            next(err);
         }
     },
 
-    async getEmailLogs(req: AuthenticatedRequest, res: Response): Promise<void> {
+    async getEmailLogs(req: AuthenticatedRequest, res: Response, next: NextFunction) {
         try {
-            const userId = req.user!.id;
-            const {
-                page,
-                limit,
-                status,
-                clientId,
-                offerId,
-                contractId,
-                search,
-            } = req.query as Record<string, string | undefined>;
+            const { page, limit, status, clientId, offerId, contractId, search } =
+                req.query as Record<string, string | undefined>;
 
             const result = await emailComposerService.getEmailLogs({
-                userId,
+                userId: req.user!.id,
                 page: parseQueryInt(page, 1),
                 limit: parseQueryInt(limit, 20, 50),
                 status: status as EmailLogStatus | undefined,
@@ -111,84 +68,63 @@ export const emailComposerController = {
                 search,
             });
 
-            res.json({
-                success: true,
-                data: result.items,
-                meta: result.meta,
-            });
-        } catch (err: unknown) {
-            const message = err instanceof Error ? err.message : 'Błąd pobierania wiadomości';
-            res.status(500).json({ success: false, error: 'GET_EMAIL_LOGS_ERROR', message });
+            return successResponse(res, result.items, 200, result.meta);
+        } catch (err) {
+            next(err);
         }
     },
 
-    async getEmailLogById(req: AuthenticatedRequest, res: Response): Promise<void> {
+    async getEmailLogById(req: AuthenticatedRequest, res: Response, next: NextFunction) {
         try {
-            const userId = req.user!.id;
-            const { id } = req.params;
-            const log = await emailComposerService.getEmailLogById(userId, id);
-            res.json({ success: true, data: log });
-        } catch (err: unknown) {
-            const message = err instanceof Error ? err.message : 'Błąd pobierania wiadomości';
-            res.status(404).json({ success: false, error: 'EMAIL_LOG_NOT_FOUND', message });
+            const log = await emailComposerService.getEmailLogById(req.user!.id, req.params.id);
+            return successResponse(res, log);
+        } catch (err) {
+            next(err);
         }
     },
 
-    async getTemplates(req: AuthenticatedRequest, res: Response): Promise<void> {
+    async getTemplates(req: AuthenticatedRequest, res: Response, next: NextFunction) {
         try {
-            const userId = req.user!.id;
-            const templates = await emailComposerService.getTemplates(userId);
-            res.json({ success: true, data: templates });
-        } catch (err: unknown) {
-            const message = err instanceof Error ? err.message : 'Błąd pobierania szablonów';
-            res.status(500).json({ success: false, error: 'GET_TEMPLATES_ERROR', message });
+            const templates = await emailComposerService.getTemplates(req.user!.id);
+            return successResponse(res, templates);
+        } catch (err) {
+            next(err);
         }
     },
 
-    async getTemplateById(req: AuthenticatedRequest, res: Response): Promise<void> {
+    async getTemplateById(req: AuthenticatedRequest, res: Response, next: NextFunction) {
         try {
-            const userId = req.user!.id;
-            const { id } = req.params;
-            const template = await emailComposerService.getTemplateById(userId, id);
-            res.json({ success: true, data: template });
-        } catch (err: unknown) {
-            const message = err instanceof Error ? err.message : 'Szablon nie znaleziony';
-            res.status(404).json({ success: false, error: 'TEMPLATE_NOT_FOUND', message });
+            const template = await emailComposerService.getTemplateById(req.user!.id, req.params.id);
+            return successResponse(res, template);
+        } catch (err) {
+            next(err);
         }
     },
 
-    async createTemplate(req: AuthenticatedRequest, res: Response): Promise<void> {
+    async createTemplate(req: AuthenticatedRequest, res: Response, next: NextFunction) {
         try {
-            const userId = req.user!.id;
-            const template = await emailComposerService.createTemplate(userId, req.body);
-            res.status(201).json({ success: true, data: template });
-        } catch (err: unknown) {
-            const message = err instanceof Error ? err.message : 'Błąd tworzenia szablonu';
-            res.status(500).json({ success: false, error: 'CREATE_TEMPLATE_ERROR', message });
+            const template = await emailComposerService.createTemplate(req.user!.id, req.body);
+            return successResponse(res, template, 201);
+        } catch (err) {
+            next(err);
         }
     },
 
-    async updateTemplate(req: AuthenticatedRequest, res: Response): Promise<void> {
+    async updateTemplate(req: AuthenticatedRequest, res: Response, next: NextFunction) {
         try {
-            const userId = req.user!.id;
-            const { id } = req.params;
-            const template = await emailComposerService.updateTemplate(userId, id, req.body);
-            res.json({ success: true, data: template });
-        } catch (err: unknown) {
-            const message = err instanceof Error ? err.message : 'Błąd aktualizacji szablonu';
-            res.status(500).json({ success: false, error: 'UPDATE_TEMPLATE_ERROR', message });
+            const template = await emailComposerService.updateTemplate(req.user!.id, req.params.id, req.body);
+            return successResponse(res, template);
+        } catch (err) {
+            next(err);
         }
     },
 
-    async deleteTemplate(req: AuthenticatedRequest, res: Response): Promise<void> {
+    async deleteTemplate(req: AuthenticatedRequest, res: Response, next: NextFunction) {
         try {
-            const userId = req.user!.id;
-            const { id } = req.params;
-            await emailComposerService.deleteTemplate(userId, id);
-            res.json({ success: true, data: { deleted: true } });
-        } catch (err: unknown) {
-            const message = err instanceof Error ? err.message : 'Błąd usuwania szablonu';
-            res.status(500).json({ success: false, error: 'DELETE_TEMPLATE_ERROR', message });
+            await emailComposerService.deleteTemplate(req.user!.id, req.params.id);
+            return successResponse(res, { deleted: true });
+        } catch (err) {
+            next(err);
         }
     },
 };

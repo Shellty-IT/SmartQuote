@@ -1,26 +1,13 @@
 // src/services/leads.service.ts
-import prisma from '../lib/prisma';
+import { clientsRepository } from '../repositories/clients.repository';
 import { leadsRepository, LeadsFilter } from '../repositories/leads.repository';
 import { ConflictError, NotFoundError } from '../errors/domain.errors';
 import { hasPrismaCode } from '../utils/prismaErrors';
+import { parseQueryInt } from '../utils/queryParsers';
 import { createModuleLogger } from '../lib/logger';
 import type { CreateLeadInput, UpdateLeadInput, ConvertLeadInput, LeadStatus } from '../types';
 
 const logger = createModuleLogger('LeadsService');
-
-const MAX_PAGE_LIMIT = 100;
-const DEFAULT_PAGE_LIMIT = 20;
-
-function parsePage(raw: string | undefined): number {
-    const n = parseInt(raw ?? '1', 10);
-    return Number.isNaN(n) || n < 1 ? 1 : n;
-}
-
-function parseLimit(raw: string | undefined): number {
-    const n = parseInt(raw ?? String(DEFAULT_PAGE_LIMIT), 10);
-    if (Number.isNaN(n) || n < 1) return DEFAULT_PAGE_LIMIT;
-    return Math.min(n, MAX_PAGE_LIMIT);
-}
 
 type ListLeadsQuery = {
     page?: string;
@@ -33,7 +20,7 @@ type ListLeadsQuery = {
 
 export class LeadsService {
     async create(userId: string, data: CreateLeadInput) {
-        logger.info('Creating lead', { userId, name: data.name });
+        logger.info({ userId }, 'Creating lead');
         return leadsRepository.create(userId, data);
     }
 
@@ -44,8 +31,8 @@ export class LeadsService {
     }
 
     async findAll(userId: string, query: ListLeadsQuery) {
-        const page = parsePage(query.page);
-        const limit = parseLimit(query.limit);
+        const page = parseQueryInt(query.page, 1);
+        const limit = parseQueryInt(query.limit, 20, 100);
         const skip = (page - 1) * limit;
 
         const filter: LeadsFilter = {
@@ -74,7 +61,7 @@ export class LeadsService {
             return await leadsRepository.delete(id, userId);
         } catch (error: unknown) {
             if (hasPrismaCode(error, 'P2003')) {
-                throw new ConflictError('Nie moĹĽna usunÄ…Ä‡ leada powiÄ…zanego z ofertÄ…');
+                throw new ConflictError('Nie można usunąć leada powiązanego z ofertą');
             }
             throw error;
         }
@@ -86,23 +73,18 @@ export class LeadsService {
 
         // Retrying a conversion must not create duplicate clients.
         if (lead.clientId) {
-            const client = await prisma.client.findFirst({
-                where: { id: lead.clientId, userId },
-            });
+            const client = await clientsRepository.findById(lead.clientId, userId);
             if (client) return { clientId: client.id, lead, client };
         }
 
-        logger.info('Converting lead to client', { leadId: id, userId });
+        logger.info({ leadId: id, userId }, 'Converting lead to client');
 
-        const client = await prisma.client.create({
-            data: {
-                userId,
-                name: data.name ?? lead.name,
-                email: data.email !== undefined ? data.email : lead.email,
-                phone: data.phone !== undefined ? data.phone : lead.phone,
-                company: data.company !== undefined ? data.company : lead.company,
-                nip: data.nip ?? null,
-            },
+        const client = await clientsRepository.create(userId, {
+            name: data.name ?? lead.name,
+            email: data.email !== undefined ? data.email : lead.email,
+            phone: data.phone !== undefined ? data.phone : lead.phone,
+            company: data.company !== undefined ? data.company : lead.company,
+            nip: data.nip ?? null,
         });
 
         const updatedLead = await leadsRepository.update(id, userId, {

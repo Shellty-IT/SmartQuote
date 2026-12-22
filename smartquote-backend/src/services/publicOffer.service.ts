@@ -84,8 +84,11 @@ export class PublicOfferService {
             return null;
         }
 
-        const isFirstView = offer.status === 'SENT';
-        await publicOfferRepository.registerViewTransaction(offer.id, isFirstView, ipAddress ?? null, userAgent ?? null);
+        const { isFirstView } = await publicOfferRepository.registerViewTransaction(
+            offer.id,
+            ipAddress ?? null,
+            userAgent ?? null,
+        );
 
         this.logger.info({ offerId: offer.id, isFirstView }, 'View registered');
 
@@ -103,7 +106,7 @@ export class PublicOfferService {
     }
 
     async acceptOffer(options: AcceptOfferOptions) {
-        const { token, selectedItems, selectedVariant, ipAddress, userAgent, clientName, clientEmail } = options;
+        const { token, selectedItems, selectedVariant, ipAddress, clientName, clientEmail } = options;
 
         this.logger.info({ token, selectedVariant }, 'Processing acceptance');
 
@@ -115,10 +118,10 @@ export class PublicOfferService {
 
         const calculation = this.calculator.calculate(offer.items, selectedItems, selectedVariant);
         const acceptedAt = new Date();
-        const auditLog = this.buildAuditLog(offer, calculation, acceptedAt, selectedVariant, ipAddress, userAgent, clientName, clientEmail);
+        const auditLog = this.buildAuditLog(offer, calculation, options);
         const recipient = getOfferRecipient(offer);
 
-        await publicOfferRepository.acceptOfferTransaction(
+        const accepted = await publicOfferRepository.acceptOfferTransaction(
             offer.id,
             acceptedAt,
             { selectedVariant: selectedVariant ?? null, items: calculation.clientSelectedData } as unknown as Prisma.InputJsonValue,
@@ -131,6 +134,7 @@ export class PublicOfferService {
             } as unknown as Prisma.InputJsonValue,
             auditLog,
         );
+        if (!accepted) return { error: 'ALREADY_DECIDED' as const };
 
         this.logger.info({ offerId: offer.id, totalGross: calculation.grossValue }, 'Offer accepted');
 
@@ -189,7 +193,8 @@ export class PublicOfferService {
         if (isDecided(offer.status)) return { error: 'ALREADY_DECIDED' as const };
         if (isExpired(offer.validUntil)) return { error: 'EXPIRED' as const };
 
-        await publicOfferRepository.rejectOfferTransaction(offer.id, reason ?? null);
+        const rejected = await publicOfferRepository.rejectOfferTransaction(offer.id, reason ?? null);
+        if (!rejected) return { error: 'ALREADY_DECIDED' as const };
 
         this.logger.info({ offerId: offer.id }, 'Offer rejected');
 
@@ -304,14 +309,9 @@ export class PublicOfferService {
     }
 
     private buildAuditLog(
-        offer: any,
+        offer: NonNullable<Awaited<ReturnType<typeof publicOfferRepository.findByTokenForAccept>>>,
         calculation: ReturnType<PublicOfferCalculator['calculate']>,
-        acceptedAt: Date,
-        selectedVariant?: string,
-        ipAddress?: string,
-        userAgent?: string,
-        clientName?: string,
-        clientEmail?: string,
+        { selectedVariant, ipAddress, userAgent, clientName, clientEmail }: AcceptOfferOptions,
     ): Parameters<typeof publicOfferRepository.acceptOfferTransaction>[4] {
         if (!offer.requireAuditTrail) return null;
 

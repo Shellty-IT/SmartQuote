@@ -8,7 +8,7 @@ const logger = createModuleLogger('CalendarService');
 
 export class CalendarService {
     async create(userId: string, data: CreateCalendarEventInput) {
-        logger.info('Creating calendar event', { userId, title: data.title });
+        logger.info({ userId }, 'Creating calendar event');
         await calendarRepository.validateRelations(userId, data);
         return calendarRepository.create(userId, data);
     }

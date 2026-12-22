@@ -3,7 +3,7 @@ import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import { randomUUID } from 'crypto';
-import rateLimit from 'express-rate-limit';
+import { createRateLimiter } from './middleware/rateLimiter';
 import { config, isDev } from './config';
 import routes from './routes';
 import { errorHandler } from './middleware/errorHandler';
@@ -49,33 +49,8 @@ app.use(
     }),
 );
 
-const globalLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000,
-    max: 500,
-    standardHeaders: true,
-    legacyHeaders: false,
-    message: {
-        success: false,
-        error: {
-            code: 'RATE_LIMIT_EXCEEDED',
-            message: 'Zbyt wiele żądań. Spróbuj ponownie za 15 minut.',
-        },
-    },
-});
-
-const authLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000,
-    max: 20,
-    standardHeaders: true,
-    legacyHeaders: false,
-    message: {
-        success: false,
-        error: {
-            code: 'RATE_LIMIT_EXCEEDED',
-            message: 'Zbyt wiele prób logowania. Spróbuj ponownie za 15 minut.',
-        },
-    },
-});
+const globalLimiter = createRateLimiter(500);
+const authLimiter = createRateLimiter(20, 'Zbyt wiele prób logowania. Spróbuj ponownie za 15 minut.');
 
 app.use(globalLimiter);
 app.use('/api/auth', authLimiter);

@@ -1,7 +1,6 @@
 // src/__tests__/aiPrompts.test.ts
 import {
     buildSystemPrompt,
-    buildChatPrompt,
     buildOfferGenerationPrompt,
     buildEmailPrompt,
     buildClientAnalysisPrompt,
@@ -77,37 +76,6 @@ describe('buildSystemPrompt', () => {
         };
         const result = buildSystemPrompt(ctx);
         expect(result).toContain('Zadzwoń');
-    });
-});
-
-// ── buildChatPrompt ──────────────────────────────────────────────────────────
-
-describe('buildChatPrompt', () => {
-    it('appends the message after system prompt', () => {
-        const result = buildChatPrompt('SYSTEM', [], 'Cześć!');
-        expect(result).toContain('Cześć!');
-        expect(result).toContain('SYSTEM');
-    });
-
-    it('includes conversation history when provided', () => {
-        const history = [
-            { role: 'user', content: 'Poprzednie pytanie' },
-            { role: 'assistant', content: 'Poprzednia odpowiedź' },
-        ];
-        const result = buildChatPrompt('SYS', history, 'Nowe pytanie');
-        expect(result).toContain('Poprzednie pytanie');
-        expect(result).toContain('Poprzednia odpowiedź');
-        expect(result).toContain('POPRZEDNIA ROZMOWA:');
-    });
-
-    it('does not include conversation section when history is empty', () => {
-        const result = buildChatPrompt('SYS', [], 'Pytanie');
-        expect(result).not.toContain('POPRZEDNIA ROZMOWA:');
-    });
-
-    it('ends with "Asystent:"', () => {
-        const result = buildChatPrompt('SYS', [], 'Pytanie');
-        expect(result.trim().endsWith('Asystent:')).toBe(true);
     });
 });
 

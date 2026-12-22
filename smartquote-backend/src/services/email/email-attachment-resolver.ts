@@ -1,107 +1,33 @@
 // src/services/email/email-attachment-resolver.ts
-import type { SendMailOptions } from 'nodemailer';
-import { pdfService } from '../pdf/index';
-import { mapToPDFUser, mapToPDFClient } from '../pdf/data-mapper';
+import { config } from '../../config';
+import { pdfService } from '../pdf';
+import { mapToPDFContract, mapToPDFOffer } from '../pdf/data-mapper';
 import { safePdfFilename } from '../pdf/helpers';
 import { offersRepository } from '../../repositories/offers.repository';
 import { contractsRepository } from '../../repositories/contracts.repository';
 import { emailComposerRepository } from '../../repositories/email-composer.repository';
 import { NotFoundError } from '../../errors/domain.errors';
 import type { EmailAttachment } from '../../types';
+import type { MailAttachment } from './email-transport';
 
-interface AttachmentBuffer {
-    filename: string;
-    content: Buffer;
-    contentType: string;
-}
-
-interface UserForPDF {
-    id: string;
-    email: string;
-    name: string | null;
-    phone: string | null;
-    companyInfo: {
-        name: string | null;
-        nip: string | null;
-        address: string | null;
-        city: string | null;
-        postalCode: string | null;
-        phone: string | null;
-        email: string | null;
-        website?: string | null;
-        logo?: string | null;
-    } | null;
-}
-
-function mapLeadToPDFClient(lead: {
-    id: string;
-    name: string;
-    email: string | null;
-    phone: string | null;
-    company: string | null;
-}) {
-    return {
-        id: lead.id,
-        type: 'PERSON',
-        name: lead.name,
-        email: lead.email,
-        phone: lead.phone,
-        company: lead.company,
-        nip: null,
-        address: null,
-        city: null,
-        postalCode: null,
-    };
-}
-
-async function generateOfferPDFBuffer(offerId: string, userId: string): Promise<AttachmentBuffer> {
-    const offer = await offersRepository.findByIdForPDFAttachment(offerId, userId);
+async function generateOfferPdfAttachment(offerId: string, userId: string): Promise<MailAttachment> {
+    const offer = await offersRepository.findByIdWithUser(offerId, userId);
     if (!offer) throw new NotFoundError('Oferta');
-
-    const userForPDF: UserForPDF = {
-        id: offer.user.id,
-        email: offer.user.email,
-        name: offer.user.name,
-        phone: offer.user.phone,
-        companyInfo: offer.user.companyInfo,
-    };
-
-    const pdfBuffer = await pdfService.generateOfferPDF({
-        ...offer,
-        user: mapToPDFUser(userForPDF),
-        client: mapToPDFClient(offer.client ?? mapLeadToPDFClient(offer.lead!)),
-        acceptanceLog: null,
-    } as Parameters<typeof pdfService.generateOfferPDF>[0]);
 
     return {
         filename: safePdfFilename(`Oferta_${offer.number}.pdf`),
-        content: pdfBuffer,
+        content: await pdfService.generateOfferPDF({ ...mapToPDFOffer(offer), acceptanceLog: null }),
         contentType: 'application/pdf',
     };
 }
 
-async function generateContractPDFBuffer(contractId: string, userId: string): Promise<AttachmentBuffer> {
-    const contract = await contractsRepository.findByIdForPDFAttachment(contractId, userId);
-    if (!contract) throw new NotFoundError('Kontrakt');
-
-    const userForPDF: UserForPDF = {
-        id: contract.user.id,
-        email: contract.user.email,
-        name: contract.user.name,
-        phone: contract.user.phone,
-        companyInfo: contract.user.companyInfo,
-    };
-
-    const pdfBuffer = await pdfService.generateContractPDF({
-        ...contract,
-        user: mapToPDFUser(userForPDF),
-        client: mapToPDFClient(contract.client),
-        signatureLog: undefined,
-    } as Parameters<typeof pdfService.generateContractPDF>[0]);
+async function generateContractPdfAttachment(contractId: string, userId: string): Promise<MailAttachment> {
+    const contract = await contractsRepository.findByIdWithUser(contractId, userId);
+    if (!contract) throw new NotFoundError('Umowa');
 
     return {
         filename: safePdfFilename(`Umowa_${contract.number}.pdf`),
-        content: pdfBuffer,
+        content: await pdfService.generateContractPDF({ ...mapToPDFContract(contract), signatureLog: null }),
         contentType: 'application/pdf',
     };
 }
@@ -109,41 +35,30 @@ async function generateContractPDFBuffer(contractId: string, userId: string): Pr
 export async function resolveAttachments(
     attachments: EmailAttachment[],
     userId: string,
-    frontendUrl: string,
 ): Promise<{
-    nodemailerAttachments: SendMailOptions['attachments'];
+    mailAttachments: MailAttachment[];
     linkLines: string[];
 }> {
-    const nodemailerAttachments: SendMailOptions['attachments'] = [];
+    const mailAttachments: MailAttachment[] = [];
     const linkLines: string[] = [];
 
     for (const att of attachments) {
         if (att.type === 'offer_pdf') {
-            const buf = await generateOfferPDFBuffer(att.resourceId, userId);
-            nodemailerAttachments.push({
-                filename: buf.filename,
-                content: buf.content,
-                contentType: buf.contentType,
-            });
+            mailAttachments.push(await generateOfferPdfAttachment(att.resourceId, userId));
         } else if (att.type === 'contract_pdf') {
-            const buf = await generateContractPDFBuffer(att.resourceId, userId);
-            nodemailerAttachments.push({
-                filename: buf.filename,
-                content: buf.content,
-                contentType: buf.contentType,
-            });
+            mailAttachments.push(await generateContractPdfAttachment(att.resourceId, userId));
         } else if (att.type === 'offer_link') {
             const offer = await emailComposerRepository.findOfferPublicToken(att.resourceId, userId);
             if (offer?.publicToken) {
-                linkLines.push(`Oferta ${offer.number}: ${frontendUrl}/offer/view/${offer.publicToken}`);
+                linkLines.push(`Oferta ${offer.number}: ${config.frontendUrl}/offer/view/${offer.publicToken}`);
             }
         } else if (att.type === 'contract_link') {
             const contract = await emailComposerRepository.findContractPublicToken(att.resourceId, userId);
             if (contract?.publicToken) {
-                linkLines.push(`Umowa ${contract.number}: ${frontendUrl}/contract/view/${contract.publicToken}`);
+                linkLines.push(`Umowa ${contract.number}: ${config.frontendUrl}/contract/view/${contract.publicToken}`);
             }
         }
     }
 
-    return { nodemailerAttachments, linkLines };
+    return { mailAttachments, linkLines };
 }

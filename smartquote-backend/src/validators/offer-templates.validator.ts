@@ -48,9 +48,3 @@ export const getOfferTemplatesSchema = z.object({
         category: z.string().optional(),
     }),
 });
-
-export const getOfferTemplateSchema = z.object({
-    params: z.object({
-        id: z.string().min(1, 'ID jest wymagane'),
-    }),
-});

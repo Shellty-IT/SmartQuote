@@ -1,5 +1,6 @@
 // src/services/followups.service.ts
 import { Prisma, FollowUpStatus, FollowUpType, Priority } from '@prisma/client';
+import { DomainError } from '../errors/domain.errors';
 import {
     followUpsRepository,
     CreateFollowUpData,
@@ -7,7 +8,9 @@ import {
     FollowUpQueryParams,
 } from '../repositories/followups.repository';
 
-export type { CreateFollowUpData, UpdateFollowUpData, FollowUpQueryParams };
+function followUpNotFound(): DomainError {
+    return new DomainError('NOT_FOUND', 'Nie znaleziono follow-up', 404);
+}
 
 export interface FollowUpStats {
     total: number;
@@ -93,7 +96,9 @@ export const followUpsService = {
     },
 
     async findById(id: string, userId: string) {
-        return followUpsRepository.findById(id, userId);
+        const followUp = await followUpsRepository.findById(id, userId);
+        if (!followUp) throw followUpNotFound();
+        return followUp;
     },
 
     async create(userId: string, data: CreateFollowUpData) {
@@ -103,7 +108,7 @@ export const followUpsService = {
 
     async update(id: string, userId: string, data: UpdateFollowUpData) {
         const existing = await followUpsRepository.findById(id, userId);
-        if (!existing) throw new Error('Nie znaleziono follow-up');
+        if (!existing) throw followUpNotFound();
         await followUpsRepository.validateRelations(userId, data);
 
         const updateData: Prisma.FollowUpUpdateInput = {};
@@ -141,13 +146,13 @@ export const followUpsService = {
         }
 
         const result = await followUpsRepository.update(id, userId, updateData);
-        if (!result) throw new Error('Nie znaleziono follow-up');
+        if (!result) throw followUpNotFound();
         return result;
     },
 
     async updateStatus(id: string, userId: string, status: FollowUpStatus, notes?: string) {
         const existing = await followUpsRepository.findById(id, userId);
-        if (!existing) throw new Error('Nie znaleziono follow-up');
+        if (!existing) throw followUpNotFound();
 
         const updateData: Prisma.FollowUpUpdateInput = { status };
 
@@ -165,7 +170,7 @@ export const followUpsService = {
         }
 
         const result = await followUpsRepository.update(id, userId, updateData);
-        if (!result) throw new Error('Nie znaleziono follow-up');
+        if (!result) throw followUpNotFound();
         return result;
     },
 
@@ -175,7 +180,7 @@ export const followUpsService = {
 
     async delete(id: string, userId: string): Promise<void> {
         const existing = await followUpsRepository.findById(id, userId);
-        if (!existing) throw new Error('Nie znaleziono follow-up');
+        if (!existing) throw followUpNotFound();
         await followUpsRepository.delete(id, userId);
     },
 
@@ -197,8 +202,8 @@ export const followUpsService = {
         return followUpsRepository.findOverdue(userId, limit);
     },
 
-    async markOverdueFollowUps(): Promise<number> {
-        const result = await followUpsRepository.markOverdue();
+    async markOverdueFollowUps(userId: string): Promise<number> {
+        const result = await followUpsRepository.markOverdue(userId);
         return result.count;
     },
 

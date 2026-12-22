@@ -1,5 +1,5 @@
 import React from 'react'
-import { Document, Page, View, Text, Image, StyleSheet } from '@react-pdf/renderer'
+import { Page, View, Text, Image, StyleSheet } from '@react-pdf/renderer'
 import { PDFContract, PDFSignatureLog } from '../types'
 import { txt, money, dateTime, pdfImageDataUri } from '../helpers'
 import './fonts'
@@ -149,20 +149,6 @@ export function SignatureCertPage({
     log: PDFSignatureLog
 }) {
     return <SignatureCertContent contract={contract} log={log} />
-}
-
-export function SignatureCertDocument({
-    contract,
-    log,
-}: {
-    contract: PDFContract
-    log: PDFSignatureLog
-}) {
-    return (
-        <Document>
-            <SignatureCertPage contract={contract} log={log} />
-        </Document>
-    )
 }
 
 function SignatureCertContent({

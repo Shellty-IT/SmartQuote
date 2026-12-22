@@ -18,10 +18,16 @@ const PRICE_BLOCK_KEY: Record<string, string> = {
     website_v3: 'pricing',
 };
 
+export interface BlockTotals {
+    totalNet: number;
+    totalVat: number;
+    totalGross: number;
+}
+
 export function syncTotalsFromBlocks(
     blocks: Record<string, unknown>,
     templateType?: string | null,
-): { totalGross: number; totalNet: number; totalVat: number } | null {
+): BlockTotals | null {
     try {
         // Fall back to the proposal path so existing callers that don't pass a
         // templateType keep their previous behaviour.

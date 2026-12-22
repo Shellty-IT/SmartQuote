@@ -5,22 +5,6 @@ import { createModuleLogger } from '../../lib/logger';
 
 const log = createModuleLogger('ai:core');
 
-export const priorityLabels: Record<string, string> = {
-    URGENT: 'Pilny',
-    HIGH: 'Wysoki',
-    MEDIUM: 'Średni',
-    LOW: 'Niski',
-};
-
-export const followUpTypeLabels: Record<string, string> = {
-    CALL: 'Telefon',
-    EMAIL: 'Email',
-    MEETING: 'Spotkanie',
-    TASK: 'Zadanie',
-    REMINDER: 'Przypomnienie',
-    OTHER: 'Inne',
-};
-
 export const offerStatusLabels: Record<string, string> = {
     DRAFT: 'Szkic',
     SENT: 'Wysłana',
@@ -148,14 +132,6 @@ export function initAI(): GoogleGenAI | null {
     }
     log.warn('GEMINI_API_KEY not configured — AI features disabled');
     return null;
-}
-
-export function safeJsonParse(str: string): Record<string, unknown> {
-    try {
-        return JSON.parse(str);
-    } catch {
-        return {};
-    }
 }
 
 export function extractJson(text: string): unknown | null {

@@ -1,44 +1,58 @@
 // smartquote_backend/src/services/email/index.ts
-import { EmailSender } from './sender';
-import type { SmtpConfig, EmailProviderConfig } from '../../types';
+import { config } from '../../config';
+import type { EmailProviderConfig } from '../../types';
+import { sendEmail } from './email-transport';
+import {
+    emailTemplates,
+    type AcceptanceConfirmationEmailData,
+    type CommentEmailData,
+    type FollowUpReminderEmailData,
+    type OfferAcceptedEmailData,
+    type OfferLinkEmailData,
+    type OfferRejectedEmailData,
+    type SignatureConfirmationEmailData,
+} from './templates';
+
+function dashboardOfferUrl(offerId: string): string {
+    return `${config.frontendUrl}/dashboard/offers/${offerId}`;
+}
 
 class EmailService {
-    private sender = new EmailSender();
-
-    testConnection(config: SmtpConfig) {
-        return this.sender.testConnection(config);
+    private async send(
+        to: string,
+        message: { subject: string; html: string },
+        emailConfig: EmailProviderConfig,
+    ): Promise<boolean> {
+        const { status } = await sendEmail({ from: emailConfig.config.from, to, ...message }, emailConfig);
+        return status === 'SENT';
     }
 
-    testResendConnection(apiKey: string) {
-        return this.sender.testResendConnection(apiKey);
+    sendOfferAccepted(to: string, data: OfferAcceptedEmailData, emailConfig: EmailProviderConfig) {
+        return this.send(to, emailTemplates.offerAccepted(data, dashboardOfferUrl(data.offerId)), emailConfig);
     }
 
-    sendOfferAccepted(to: string, data: any, emailConfig: EmailProviderConfig) {
-        return this.sender.sendOfferAccepted(to, data, emailConfig);
+    sendOfferRejected(to: string, data: OfferRejectedEmailData, emailConfig: EmailProviderConfig) {
+        return this.send(to, emailTemplates.offerRejected(data, dashboardOfferUrl(data.offerId)), emailConfig);
     }
 
-    sendOfferRejected(to: string, data: any, emailConfig: EmailProviderConfig) {
-        return this.sender.sendOfferRejected(to, data, emailConfig);
+    sendNewComment(to: string, data: CommentEmailData, emailConfig: EmailProviderConfig) {
+        return this.send(to, emailTemplates.newComment(data, dashboardOfferUrl(data.offerId)), emailConfig);
     }
 
-    sendNewComment(to: string, data: any, emailConfig: EmailProviderConfig) {
-        return this.sender.sendNewComment(to, data, emailConfig);
+    sendOfferLink(to: string, data: OfferLinkEmailData, emailConfig: EmailProviderConfig) {
+        return this.send(to, emailTemplates.offerLink(data), emailConfig);
     }
 
-    sendOfferLink(to: string, data: any, emailConfig: EmailProviderConfig) {
-        return this.sender.sendOfferLink(to, data, emailConfig);
+    sendAcceptanceConfirmation(to: string, data: AcceptanceConfirmationEmailData, emailConfig: EmailProviderConfig) {
+        return this.send(to, emailTemplates.acceptanceConfirmation(data), emailConfig);
     }
 
-    sendAcceptanceConfirmation(to: string, data: any, emailConfig: EmailProviderConfig) {
-        return this.sender.sendAcceptanceConfirmation(to, data, emailConfig);
+    sendSignatureConfirmation(to: string, data: SignatureConfirmationEmailData, emailConfig: EmailProviderConfig) {
+        return this.send(to, emailTemplates.signatureConfirmation(data), emailConfig);
     }
 
-    sendSignatureConfirmation(to: string, data: any, emailConfig: EmailProviderConfig) {
-        return this.sender.sendSignatureConfirmation(to, data, emailConfig);
-    }
-
-    sendFollowUpReminder(to: string, data: any, emailConfig: EmailProviderConfig) {
-        return this.sender.sendFollowUpReminder(to, data, emailConfig);
+    sendFollowUpReminder(to: string, data: FollowUpReminderEmailData, emailConfig: EmailProviderConfig) {
+        return this.send(to, emailTemplates.followUpReminder(data, `${config.frontendUrl}/dashboard/followups`), emailConfig);
     }
 }
 

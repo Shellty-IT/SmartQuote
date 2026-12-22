@@ -7,6 +7,7 @@ import { GoogleGenAI } from '@google/genai'
 import { z } from 'zod'
 import { config } from '../../config'
 import { createModuleLogger } from '../../lib/logger'
+import { isRecord } from './core'
 
 const log = createModuleLogger('ai:offer-fill')
 
@@ -232,10 +233,6 @@ const SECTION_KEY_ALIASES: Record<string, typeof SECTION_KEYS[number]> = {
     statystyki: 'stats',
     kontakt: 'about',
     cta: 'about',
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return !!value && typeof value === 'object' && !Array.isArray(value)
 }
 
 function normalizeSectionKey(value: unknown): typeof SECTION_KEYS[number] | null {
@@ -1005,23 +1002,6 @@ DODATKOWE SEKCJE (opcjonalne — domyślnie enabled:false): "benefits" (karty ko
 }
 
 // ── Main function ─────────────────────────────────────────────────────────────
-
-// Exported for testing.
-export function parseResponse(raw: string): { message: string; blocks: Record<string, unknown> | null } {
-    // Legacy fallback: if raw text isn't JSON (e.g. unit tests calling this directly),
-    // return it as a plain message. In production, Gemini structured output always returns JSON.
-    try {
-        const parsed = JSON.parse(raw) as { message?: string; blocks?: unknown }
-        return {
-            message: typeof parsed.message === 'string' ? parsed.message : raw,
-            blocks: parsed.blocks != null && typeof parsed.blocks === 'object' && !Array.isArray(parsed.blocks)
-                ? parsed.blocks as Record<string, unknown>
-                : null,
-        }
-    } catch {
-        return { message: raw.trim(), blocks: null }
-    }
-}
 
 export async function offerFillChat(
     ai: GoogleGenAI | null,

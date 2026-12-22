@@ -1,6 +1,8 @@
 // Real HTTP + real Postgres — see helpers/testServer.ts. Covers the public,
 // unauthenticated offer-viewing routes, which have no equivalent unit-test
 // coverage of the full route → validate → controller → service chain.
+jest.mock('../services/shared/postmortem.utils', () => ({ triggerPostMortem: jest.fn() }));
+
 import {
     apiRequest,
     deleteTestUser,
@@ -10,6 +12,7 @@ import {
     type TestServer,
     type TestUser,
 } from './helpers/testServer';
+import { publicOfferRepository } from '../repositories/publicOffer.repository';
 
 describe('Public offers integration', () => {
     let server: TestServer;
@@ -83,6 +86,33 @@ describe('Public offers integration', () => {
         expect(res.status).toBe(200);
     });
 
+    it('marks a sent offer as viewed', async () => {
+        const token = await createAndPublishOffer();
+        const offerPath = `/api/public/offers/${token}`;
+
+        await apiRequest(server.baseUrl, 'POST', `${offerPath}/view`, { body: {} });
+
+        const offer = await apiRequest<{ offer: { status: string } }>(server.baseUrl, 'GET', offerPath);
+        expect(offer.body.data!.offer.status).toBe('VIEWED');
+    });
+
+    it('keeps the decision when a slower view request finishes after it', async () => {
+        const token = await createAndPublishOffer();
+        const offerPath = `/api/public/offers/${token}`;
+        const findByTokenForView = publicOfferRepository.findByTokenForView;
+        jest.spyOn(publicOfferRepository, 'findByTokenForView').mockImplementationOnce((async (viewedToken: string) => {
+            const offerBeforeDecision = await findByTokenForView(viewedToken);
+            await apiRequest(server.baseUrl, 'POST', `${offerPath}/reject`, { body: {} });
+            return offerBeforeDecision;
+        }) as unknown as typeof findByTokenForView);
+
+        const view = await apiRequest(server.baseUrl, 'POST', `${offerPath}/view`, { body: {} });
+        expect(view.status).toBe(200);
+
+        const offer = await apiRequest<{ offer: { status: string } }>(server.baseUrl, 'GET', offerPath);
+        expect(offer.body.data!.offer.status).toBe('REJECTED');
+    });
+
     it('rejects an accept request with a malformed body via 422', async () => {
         const token = await createAndPublishOffer();
 
@@ -93,5 +123,26 @@ describe('Public offers integration', () => {
         // acceptPublicOfferSchema requires specific fields — an unrelated body
         // must fail validation rather than silently accepting the offer.
         expect(res.status).toBe(422);
+    });
+
+    it('records only one decision when a client accepts and rejects at the same time', async () => {
+        for (let attempt = 0; attempt < 5; attempt++) {
+            const token = await createAndPublishOffer();
+            const offerPath = `/api/public/offers/${token}`;
+            const { body } = await apiRequest<{ offer: { items: { id: string }[] } }>(server.baseUrl, 'GET', offerPath);
+            const selectedItems = body.data!.offer.items.map(({ id }) => ({ id, isSelected: true, quantity: 1 }));
+
+            const [accepted, rejected] = await Promise.all([
+                apiRequest(server.baseUrl, 'POST', `${offerPath}/accept`, {
+                    body: { confirmationChecked: true, selectedItems },
+                }),
+                apiRequest(server.baseUrl, 'POST', `${offerPath}/reject`, { body: {} }),
+            ]);
+
+            expect([accepted.status, rejected.status].sort()).toEqual([200, 409]);
+
+            const decided = await apiRequest<{ offer: { status: string } }>(server.baseUrl, 'GET', offerPath);
+            expect(decided.body.data!.offer.status).toBe(accepted.status === 200 ? 'ACCEPTED' : 'REJECTED');
+        }
     });
 });

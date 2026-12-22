@@ -1,7 +1,7 @@
 // smartquote_backend/src/services/pdf/data-mapper.ts
-import { PDFUser, PDFClient } from './types';
+import { PDFUser, PDFClient, PDFOffer, PDFContract } from './types';
 
-export interface UserWithCompany {
+interface UserWithCompany {
     id: string;
     email: string;
     name: string | null;
@@ -20,18 +20,21 @@ export interface UserWithCompany {
     } | null;
 }
 
-export interface ClientRaw {
+interface LeadContact {
     id: string;
-    type: string;
     name: string;
     email: string | null;
     phone: string | null;
     company: string | null;
-    nip: string | null;
-    address: string | null;
-    city: string | null;
-    postalCode: string | null;
 }
+
+type OfferRecord = Omit<PDFOffer, 'user' | 'client'> & {
+    user: UserWithCompany;
+    client: PDFClient | null;
+    lead: LeadContact | null;
+};
+
+type ContractRecord = Omit<PDFContract, 'user'> & { user: UserWithCompany };
 
 export function mapToPDFUser(user: UserWithCompany): PDFUser {
     return {
@@ -49,7 +52,7 @@ export function mapToPDFUser(user: UserWithCompany): PDFUser {
     };
 }
 
-export function mapToPDFClient(client: ClientRaw): PDFClient {
+function mapToPDFClient(client: PDFClient): PDFClient {
     return {
         id: client.id,
         type: client.type,
@@ -61,5 +64,36 @@ export function mapToPDFClient(client: ClientRaw): PDFClient {
         address: client.address,
         city: client.city,
         postalCode: client.postalCode,
+    };
+}
+
+function mapLeadToPDFClient(lead: LeadContact): PDFClient {
+    return {
+        id: lead.id,
+        type: 'PERSON',
+        name: lead.name,
+        email: lead.email,
+        phone: lead.phone,
+        company: lead.company,
+        nip: null,
+        address: null,
+        city: null,
+        postalCode: null,
+    };
+}
+
+export function mapToPDFOffer(offer: OfferRecord): PDFOffer {
+    return {
+        ...offer,
+        user: mapToPDFUser(offer.user),
+        client: offer.client ? mapToPDFClient(offer.client) : mapLeadToPDFClient(offer.lead!),
+    };
+}
+
+export function mapToPDFContract(contract: ContractRecord): PDFContract {
+    return {
+        ...contract,
+        user: mapToPDFUser(contract.user),
+        client: mapToPDFClient(contract.client),
     };
 }

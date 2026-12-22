@@ -1,16 +1,11 @@
 // src/controllers/followups.controller.ts
 
 import { Response, NextFunction } from 'express';
-import { FollowUpType, FollowUpStatus, Priority } from '@prisma/client';
 import { AuthenticatedRequest } from '../types';
 import followUpsService from '../services/followups.service';
 import { successResponse, errorResponse, paginatedResponse } from '../utils/apiResponse';
 import { parseQueryInt } from '../utils/queryParsers';
-
-// Stałe do walidacji
-const VALID_STATUSES: FollowUpStatus[] = ['PENDING', 'COMPLETED', 'CANCELLED', 'OVERDUE'];
-const VALID_TYPES: FollowUpType[] = ['CALL', 'EMAIL', 'MEETING', 'TASK', 'REMINDER', 'OTHER'];
-const VALID_PRIORITIES: Priority[] = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'];
+import { followUpStatusEnum, followUpTypeEnum, priorityEnum } from '../validators/followups.validator';
 
 export const followUpsController = {
     /**
@@ -20,24 +15,13 @@ export const followUpsController = {
         try {
             const userId = req.user!.id;
 
-            // Walidacja i rzutowanie typów
-            const statusParam = req.query.status as string | undefined;
-            const typeParam = req.query.type as string | undefined;
-            const priorityParam = req.query.priority as string | undefined;
-
             const query = {
                 page: parseQueryInt(req.query.page as string | undefined, 1),
                 limit: parseQueryInt(req.query.limit as string | undefined, 10, 100),
                 search: req.query.search as string | undefined,
-                status: statusParam && VALID_STATUSES.includes(statusParam as FollowUpStatus)
-                    ? statusParam as FollowUpStatus
-                    : undefined,
-                type: typeParam && VALID_TYPES.includes(typeParam as FollowUpType)
-                    ? typeParam as FollowUpType
-                    : undefined,
-                priority: priorityParam && VALID_PRIORITIES.includes(priorityParam as Priority)
-                    ? priorityParam as Priority
-                    : undefined,
+                status: followUpStatusEnum.safeParse(req.query.status).data,
+                type: followUpTypeEnum.safeParse(req.query.type).data,
+                priority: priorityEnum.safeParse(req.query.priority).data,
                 clientId: req.query.clientId as string | undefined,
                 offerId: req.query.offerId as string | undefined,
                 contractId: req.query.contractId as string | undefined,
@@ -124,10 +108,6 @@ export const followUpsController = {
 
             const followUp = await followUpsService.findById(id, userId);
 
-            if (!followUp) {
-                return errorResponse(res, 'NOT_FOUND', 'Nie znaleziono follow-up', 404);
-            }
-
             return successResponse(res, followUp);
         } catch (error) {
             next(error);
@@ -150,11 +130,6 @@ export const followUpsController = {
 
             return successResponse(res, followUp, 201);
         } catch (error) {
-            if (error instanceof Error) {
-                if (error.message.includes('Nie znaleziono')) {
-                    return errorResponse(res, 'BAD_REQUEST', error.message, 400);
-                }
-            }
             next(error);
         }
     },
@@ -176,9 +151,6 @@ export const followUpsController = {
 
             return successResponse(res, followUp);
         } catch (error) {
-            if (error instanceof Error && error.message === 'Nie znaleziono follow-up') {
-                return errorResponse(res, 'NOT_FOUND', error.message, 404);
-            }
             next(error);
         }
     },
@@ -195,15 +167,12 @@ export const followUpsController = {
             const followUp = await followUpsService.updateStatus(
                 id,
                 userId,
-                status as FollowUpStatus,
+                status,
                 notes
             );
 
             return successResponse(res, followUp);
         } catch (error) {
-            if (error instanceof Error && error.message === 'Nie znaleziono follow-up') {
-                return errorResponse(res, 'NOT_FOUND', error.message, 404);
-            }
             next(error);
         }
     },
@@ -221,9 +190,6 @@ export const followUpsController = {
 
             return successResponse(res, followUp);
         } catch (error) {
-            if (error instanceof Error && error.message === 'Nie znaleziono follow-up') {
-                return errorResponse(res, 'NOT_FOUND', error.message, 404);
-            }
             next(error);
         }
     },
@@ -240,9 +206,6 @@ export const followUpsController = {
 
             return successResponse(res, null);
         } catch (error) {
-            if (error instanceof Error && error.message === 'Nie znaleziono follow-up') {
-                return errorResponse(res, 'NOT_FOUND', error.message, 404);
-            }
             next(error);
         }
     },
@@ -318,9 +281,9 @@ export const followUpsController = {
     /**
      * POST /followups/mark-overdue
      */
-    async markOverdue(_req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    async markOverdue(req: AuthenticatedRequest, res: Response, next: NextFunction) {
         try {
-            const count = await followUpsService.markOverdueFollowUps();
+            const count = await followUpsService.markOverdueFollowUps(req.user!.id);
 
             return successResponse(res, { updated: count });
         } catch (error) {

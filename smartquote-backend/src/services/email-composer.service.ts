@@ -2,7 +2,6 @@
 import { emailComposerRepository } from '../repositories/email-composer.repository';
 import { NotFoundError, ValidationError } from '../errors/domain.errors';
 import { createModuleLogger } from '../lib/logger';
-import { config } from '../config';
 import { resolveAttachments } from './email/email-attachment-resolver';
 import { getUserEmailConfig } from './settings.service';
 import {
@@ -39,70 +38,54 @@ async function getEmailConfigOrThrow(userId: string): Promise<EmailProviderConfi
     return userEmailConfig;
 }
 
+async function deliver(
+    userId: string,
+    message: { to: string; toName?: string | null; subject: string; body: string; attachments: EmailAttachment[] },
+) {
+    const emailConfig = await getEmailConfigOrThrow(userId);
+    const { mailAttachments, linkLines } = await resolveAttachments(message.attachments, userId);
+    const body = appendLinksToBody(message.body, linkLines);
+
+    return sendEmail(
+        {
+            from: emailConfig.config.from,
+            to: message.toName ? `"${message.toName}" <${message.to}>` : message.to,
+            subject: message.subject,
+            html: buildHtmlBody(body),
+            text: htmlToPlainText(body),
+            attachments: mailAttachments,
+        },
+        emailConfig,
+    );
+}
+
 class EmailComposerService {
-    private readonly frontendUrl: string;
-
-    constructor() {
-        this.frontendUrl = config.frontendUrl.replace(/\/$/, '');
-    }
-
     async sendEmail(userId: string, input: SendEmailInput): Promise<SendResult> {
         await emailComposerRepository.validateRelations(userId, input);
-        if (input.saveAsDraft) {
-            const log = await emailComposerRepository.createLog({
-                userId,
-                to: input.to,
-                toName: input.toName,
-                subject: input.subject,
-                body: input.body,
-                status: 'DRAFT',
-                attachments: input.attachments ?? [],
-                clientId: input.clientId,
-                offerId: input.offerId,
-                contractId: input.contractId,
-                templateId: input.templateId,
-                templateName: input.templateName,
-            });
-            logger.info({ userId, to: input.to }, 'Email saved as draft');
-            return { id: log.id, status: 'DRAFT' };
-        }
 
-        const emailConfig = await getEmailConfigOrThrow(userId);
-        const { nodemailerAttachments, linkLines } = await resolveAttachments(
-            input.attachments ?? [],
-            userId,
-            this.frontendUrl,
-        );
-        const finalBody = appendLinksToBody(input.body, linkLines);
-        const htmlBody = buildHtmlBody(finalBody);
-
-        const { status, errorMessage } = await sendEmail(
-            {
-                from: emailConfig.config.from,
-                to: input.toName ? `"${input.toName}" <${input.to}>` : input.to,
-                subject: input.subject,
-                html: htmlBody,
-                text: htmlToPlainText(finalBody),
-                attachments: nodemailerAttachments,
-            },
-            emailConfig,
-        );
-
-        const log = await emailComposerRepository.createLog({
+        const attachments = input.attachments ?? [];
+        const logData = {
             userId,
             to: input.to,
             toName: input.toName,
             subject: input.subject,
             body: input.body,
-            status,
-            errorMessage,
-            attachments: input.attachments ?? [],
+            attachments,
             clientId: input.clientId,
             offerId: input.offerId,
             contractId: input.contractId,
             templateId: input.templateId,
             templateName: input.templateName,
-        });
+        };
+
+        if (input.saveAsDraft) {
+            const log = await emailComposerRepository.createLog({ ...logData, status: 'DRAFT' });
+            logger.info({ userId, to: input.to }, 'Email saved as draft');
+            return { id: log.id, status: 'DRAFT' };
+        }
+
+        const { status, errorMessage } = await deliver(userId, { ...input, attachments });
+        const log = await emailComposerRepository.createLog({ ...logData, status, errorMessage });
 
         return { id: log.id, status, errorMessage };
     }
@@ -110,27 +93,14 @@ class EmailComposerService {
     async sendDraft(userId: string, draftId: string): Promise<SendResult> {
         const draft = await emailComposerRepository.findDraftById(draftId, userId);
         if (!draft) throw new NotFoundError('Szkic');
-        const emailConfig = await getEmailConfigOrThrow(userId);
-        const attachments = (draft.attachments as unknown as EmailAttachment[]) ?? [];
-        const { nodemailerAttachments, linkLines } = await resolveAttachments(
-            attachments,
-            userId,
-            this.frontendUrl,
-        );
-        const finalBody = appendLinksToBody(draft.body, linkLines);
-        const htmlBody = buildHtmlBody(finalBody);
 
-        const { status, errorMessage } = await sendEmail(
-            {
-                from: emailConfig.config.from,
-                to: draft.toName ? `"${draft.toName}" <${draft.to}>` : draft.to,
-                subject: draft.subject,
-                html: htmlBody,
-                text: htmlToPlainText(finalBody),
-                attachments: nodemailerAttachments,
-            },
-            emailConfig,
-        );
+        const { status, errorMessage } = await deliver(userId, {
+            to: draft.to,
+            toName: draft.toName,
+            subject: draft.subject,
+            body: draft.body,
+            attachments: (draft.attachments as unknown as EmailAttachment[]) ?? [],
+        });
 
         const updated = await emailComposerRepository.updateLog(draftId, {
             status,

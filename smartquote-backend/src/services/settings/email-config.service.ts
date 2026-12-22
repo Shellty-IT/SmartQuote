@@ -1,11 +1,18 @@
 // src/services/settings/email-config.service.ts
 import prisma from '../../lib/prisma';
 import { encrypt, decrypt } from '../../utils/crypto';
-import { emailService } from '../email';
+import { testSmtpConnection as verifySmtpConnection } from '../email/email-transport';
+import { testResendApiKey } from '../email/resend-transport';
 import { createModuleLogger } from '../../lib/logger';
 import type { SmtpConfig, ResendConfig, EmailProviderConfig } from '../../types';
 
 const logger = createModuleLogger('settings');
+
+const MASKED_SECRET = '••••••••';
+
+export function maskSecret(encrypted: string | null): string | null {
+    return encrypted ? MASKED_SECRET : null;
+}
 
 export async function getSmtpConfig(userId: string) {
     const settings = await prisma.userSettings.findUnique({
@@ -26,7 +33,7 @@ export async function getSmtpConfig(userId: string) {
         smtpHost: settings.smtpHost,
         smtpPort: settings.smtpPort,
         smtpUser: settings.smtpUser,
-        smtpPass: settings.smtpPass ? '••••••••' : null,
+        smtpPass: maskSecret(settings.smtpPass),
         smtpFrom: settings.smtpFrom,
         smtpConfigured: settings.smtpConfigured,
     };
@@ -64,7 +71,7 @@ export async function updateSmtpConfig(
     });
 
     let encryptedPass = existing?.smtpPass || null;
-    if (data.smtpPass && data.smtpPass !== '••••••••') {
+    if (data.smtpPass && data.smtpPass !== MASKED_SECRET) {
         encryptedPass = encrypt(data.smtpPass);
     }
 
@@ -96,7 +103,7 @@ export async function updateSmtpConfig(
         smtpHost: settings.smtpHost,
         smtpPort: settings.smtpPort,
         smtpUser: settings.smtpUser,
-        smtpPass: settings.smtpPass ? '••••••••' : null,
+        smtpPass: maskSecret(settings.smtpPass),
         smtpFrom: settings.smtpFrom,
         smtpConfigured: settings.smtpConfigured,
     };
@@ -112,7 +119,7 @@ export async function deleteSmtpConfig(userId: string) {
 }
 
 export async function testSmtpConnection(config: SmtpConfig) {
-    return emailService.testConnection(config);
+    return verifySmtpConnection(config);
 }
 
 export async function getDecryptedSmtpConfig(userId: string): Promise<SmtpConfig | null> {
@@ -152,7 +159,7 @@ export async function testSavedSmtpConnection(userId: string): Promise<{ success
     if (!config) {
         return { success: false, error: 'Brak zapisanej konfiguracji SMTP lub błąd odszyfrowania hasła' };
     }
-    return emailService.testConnection(config);
+    return verifySmtpConnection(config);
 }
 
 function buildResendFrom(fromEmail: string, fromName?: string | null): string {
@@ -174,7 +181,7 @@ export async function getResendConfig(userId: string) {
         return { resendApiKey: null, resendFromEmail: null, resendFromName: null, resendConfigured: false };
     }
     return {
-        resendApiKey: settings.resendApiKey ? '••••••••' : null,
+        resendApiKey: maskSecret(settings.resendApiKey),
         resendFromEmail: settings.resendFromEmail,
         resendFromName: settings.resendFromName,
         resendConfigured: settings.resendConfigured,
@@ -195,7 +202,7 @@ export async function updateResendConfig(
     });
 
     let encryptedKey = existing?.resendApiKey || null;
-    if (data.resendApiKey && data.resendApiKey !== '••••••••') {
+    if (data.resendApiKey && data.resendApiKey !== MASKED_SECRET) {
         encryptedKey = encrypt(data.resendApiKey);
     }
 
@@ -219,7 +226,7 @@ export async function updateResendConfig(
     });
 
     return {
-        resendApiKey: settings.resendApiKey ? '••••••••' : null,
+        resendApiKey: maskSecret(settings.resendApiKey),
         resendFromEmail: settings.resendFromEmail,
         resendFromName: settings.resendFromName,
         resendConfigured: settings.resendConfigured,
@@ -236,10 +243,10 @@ export async function deleteResendConfig(userId: string) {
 }
 
 export async function testResendConnection(apiKey: string) {
-    return emailService.testResendConnection(apiKey);
+    return testResendApiKey(apiKey);
 }
 
-export async function getDecryptedResendConfig(userId: string): Promise<ResendConfig | null> {
+async function getDecryptedResendConfig(userId: string): Promise<ResendConfig | null> {
     const settings = await prisma.userSettings.findUnique({
         where: { userId },
         select: {
@@ -270,7 +277,7 @@ export async function testSavedResendConnection(userId: string): Promise<{ succe
     if (!config) {
         return { success: false, error: 'Brak zapisanej konfiguracji Resend lub błąd odszyfrowania klucza' };
     }
-    return emailService.testResendConnection(config.apiKey);
+    return testResendApiKey(config.apiKey);
 }
 
 export async function getUserEmailConfig(userId: string): Promise<EmailProviderConfig | null> {

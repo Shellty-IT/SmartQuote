@@ -1,6 +1,6 @@
 // src/__tests__/priceSuggestionParsers.test.ts
 import { extractTrailingJson, toNumberOrNull } from '../services/ai/price-suggestion'
-import { SECTION_PROMPTS } from '../services/ai/chat'
+import { SECTION_PROMPTS } from '../services/ai/section-generation'
 
 // ── extractTrailingJson ───────────────────────────────────────────────────────
 

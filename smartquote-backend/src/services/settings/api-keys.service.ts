@@ -1,41 +1,32 @@
 // src/services/settings/api-keys.service.ts
 import crypto from 'crypto';
+import { Prisma } from '@prisma/client';
 import prisma from '../../lib/prisma';
 import { NotFoundError } from '../../errors/domain.errors';
 import { hasPrismaCode } from '../../utils/prismaErrors';
 
+const apiKeySelect = {
+    id: true,
+    name: true,
+    prefix: true,
+    lastFour: true,
+    lastUsedAt: true,
+    expiresAt: true,
+    isActive: true,
+    permissions: true,
+    createdAt: true,
+} satisfies Prisma.ApiKeySelect;
+
 export async function getApiKeys(userId: string) {
     const apiKeys = await prisma.apiKey.findMany({
         where: { userId },
-        select: {
-            id: true,
-            name: true,
-            prefix: true,
-            lastFour: true,
-            lastUsedAt: true,
-            expiresAt: true,
-            isActive: true,
-            permissions: true,
-            createdAt: true,
-        },
+        select: apiKeySelect,
         orderBy: { createdAt: 'desc' },
     });
     return apiKeys.map(toApiKeyDto);
 }
 
-type ApiKeyDtoSource = {
-    id: string;
-    name: string;
-    prefix: string;
-    lastFour: string;
-    lastUsedAt: Date | null;
-    expiresAt: Date | null;
-    isActive: boolean;
-    permissions: string[];
-    createdAt: Date;
-};
-
-function toApiKeyDto(apiKey: ApiKeyDtoSource) {
+function toApiKeyDto(apiKey: Prisma.ApiKeyGetPayload<{ select: typeof apiKeySelect }>) {
     const { prefix, lastFour, ...safeFields } = apiKey;
     return { ...safeFields, key: `${prefix}...${lastFour}` };
 }
@@ -55,17 +46,7 @@ export async function createApiKey(
             permissions: data.permissions || ['read'],
             expiresAt: data.expiresAt,
         },
-        select: {
-            id: true,
-            name: true,
-            prefix: true,
-            lastFour: true,
-            lastUsedAt: true,
-            expiresAt: true,
-            isActive: true,
-            permissions: true,
-            createdAt: true,
-        },
+        select: apiKeySelect,
     });
     return { ...toApiKeyDto(apiKey), key };
 }
@@ -87,17 +68,7 @@ export async function toggleApiKey(userId: string, keyId: string) {
         updated = await prisma.apiKey.update({
             where: { id: keyId },
             data: { isActive: !apiKey.isActive },
-            select: {
-                id: true,
-                name: true,
-                prefix: true,
-                lastFour: true,
-                lastUsedAt: true,
-                expiresAt: true,
-                isActive: true,
-                permissions: true,
-                createdAt: true,
-            },
+            select: apiKeySelect,
         });
     } catch (error: unknown) {
         if (hasPrismaCode(error, 'P2025')) throw new NotFoundError('Klucz API');

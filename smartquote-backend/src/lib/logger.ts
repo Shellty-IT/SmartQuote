@@ -35,10 +35,6 @@ export const logger = pino({
     },
 });
 
-export function createRequestLogger(requestId: string) {
-    return logger.child({ requestId });
-}
-
 export function createModuleLogger(module: string) {
     return logger.child({ module });
 }

@@ -1,4 +1,4 @@
-// src/__tests__/offerNumber.test.ts
+// src/__tests__/documentNumber.test.ts
 
 // Mock Prisma before importing the module under test
 jest.mock('../lib/prisma', () => ({
@@ -9,7 +9,7 @@ jest.mock('../lib/prisma', () => ({
 }));
 
 import prisma from '../lib/prisma';
-import { generateOfferNumber } from '../utils/offerNumber';
+import { generateContractNumber, generateOfferNumber } from '../utils/documentNumber';
 
 const mockQueryRaw = prisma.$queryRaw as jest.Mock;
 const YEAR = new Date().getFullYear();
@@ -75,5 +75,21 @@ describe('generateOfferNumber', () => {
         const result = await generateOfferNumber('user-1');
         expect(result).toContain(`${YEAR}`);
         expect(result).toMatch(/^OFF\/\d{4}\/\d{3,}$/);
+    });
+});
+
+describe('generateContractNumber', () => {
+    it('continues after the highest existing number, not after the number of contracts', async () => {
+        mockQueryRaw.mockResolvedValue([{ max_num: 7n }]);
+        expect(await generateContractNumber('user-1')).toBe(`UMW/${YEAR}/008`);
+    });
+
+    it('queries the contracts table within the user scope', async () => {
+        mockQueryRaw.mockResolvedValue([{ max_num: null }]);
+        await generateContractNumber('user-1');
+
+        const query = mockQueryRaw.mock.calls[0][0];
+        expect(query.strings.join('')).toContain('FROM "contracts"');
+        expect(query.values).toEqual(['user-1', `UMW/${YEAR}/%`]);
     });
 });

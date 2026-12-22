@@ -1,6 +1,7 @@
 // smartquote_backend/src/services/ai/prompts.ts
 import { AIContext, EmailType, EmailGenerationContext } from '../../types';
-import { offerStatusLabels, followUpTypeLabels, priorityLabels } from './core';
+import { offerStatusLabels } from './core';
+import { followUpTypeLabels, priorityLabels } from '../../utils/followUpLabels';
 
 export function buildSystemPrompt(context: AIContext): string {
     return `Jesteś SmartQuote AI - inteligentnym asystentem do zarządzania ofertami, umowami i relacjami z klientami.
@@ -50,24 +51,6 @@ ZASADY:
 - Sugeruj konkretne kwoty w PLN gdy to możliwe
 - Pamiętaj o stawkach VAT (23%, 8%, 5%, 0%)
 - Używaj polskich nazw dla statusów i priorytetów`;
-}
-
-export function buildChatPrompt(
-    systemPrompt: string,
-    conversationHistory: Array<{ role: string; content: string }>,
-    message: string
-): string {
-    let fullPrompt = systemPrompt + '\n\n';
-    if (conversationHistory.length > 0) {
-        fullPrompt += 'POPRZEDNIA ROZMOWA:\n';
-        conversationHistory.forEach(msg => {
-            const role = msg.role === 'user' ? 'Użytkownik' : 'Asystent';
-            fullPrompt += `${role}: ${msg.content}\n`;
-        });
-        fullPrompt += '\n';
-    }
-    fullPrompt += `Użytkownik: ${message}\n\nAsystent:`;
-    return fullPrompt;
 }
 
 export function buildOfferGenerationPrompt(description: string): string {

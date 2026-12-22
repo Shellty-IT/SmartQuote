@@ -1,5 +1,5 @@
 import React from 'react'
-import { Document, Page, View, Text, Image, StyleSheet } from '@react-pdf/renderer'
+import { Page, View, Text, Image, StyleSheet } from '@react-pdf/renderer'
 import { PDFContract } from '../types'
 import { txt, money, date, contractStatusMap, groupItemsByVariant, pdfImageDataUri } from '../helpers'
 import { HtmlContent } from './html-content'
@@ -206,14 +206,6 @@ function ItemsTable({ contract }: { contract: PDFContract }) {
 
 export function ContractDocumentPage({ contract }: { contract: PDFContract }) {
     return <ContractDocumentContent contract={contract} />
-}
-
-export function ContractDocument({ contract }: { contract: PDFContract }) {
-    return (
-        <Document>
-            <ContractDocumentPage contract={contract} />
-        </Document>
-    )
 }
 
 function ContractDocumentContent({ contract }: { contract: PDFContract }) {

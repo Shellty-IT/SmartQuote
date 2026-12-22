@@ -14,24 +14,22 @@ import {
     GetContractsParams,
 } from '../types';
 import { NotFoundError, ValidationError } from '../errors/domain.errors';
+import { pdfService } from './pdf';
+import { mapToPDFContract } from './pdf/data-mapper';
+import { generateContractNumber } from '../utils/documentNumber';
+import { retryOnUniqueViolation } from '../utils/prismaErrors';
 
 function toDate(value: Date | string | undefined | null): Date | null {
     if (!value) return null;
     const date = value instanceof Date ? value : new Date(value);
-    if (!Number.isFinite(date.getTime())) throw new ValidationError('NieprawidĹ‚owa data');
+    if (!Number.isFinite(date.getTime())) throw new ValidationError('Nieprawidłowa data');
     return date;
 }
 
 function validateDateRange(startDate: Date | null, endDate: Date | null): void {
     if (startDate && endDate && endDate < startDate) {
-        throw new ValidationError('Data zakoĹ„czenia nie moĹĽe poprzedzaÄ‡ daty rozpoczÄ™cia');
+        throw new ValidationError('Data zakończenia nie może poprzedzać daty rozpoczęcia');
     }
-}
-
-function generateContractNumberFormat(count: number): string {
-    const year = new Date().getFullYear();
-    const number = String(count + 1).padStart(3, '0');
-    return `UMW/${year}/${number}`;
 }
 
 function calculateItem(item: ContractItemInput): ContractItemData {
@@ -69,10 +67,13 @@ function sumItems(items: ContractItemData[]) {
     };
 }
 
-async function generateContractNumber(userId: string): Promise<string> {
-    const year = new Date().getFullYear();
-    const count = await contractsRepository.countByYear(userId, year);
-    return generateContractNumberFormat(count);
+function toBlocksValue(blocks: unknown): UpdateContractData['blocks'] {
+    if (blocks === undefined) return undefined;
+    return blocks === null ? Prisma.JsonNull : (blocks as Prisma.InputJsonValue);
+}
+
+function calculateItems(items: ContractItemInput[]): ContractItemData[] {
+    return items.map((item, index) => ({ ...calculateItem(item), position: item.position ?? index }));
 }
 
 export class ContractsService {
@@ -100,7 +101,22 @@ export class ContractsService {
     }
 
     async getContractById(id: string, userId: string) {
-        return contractsRepository.findById(id, userId);
+        const contract = await contractsRepository.findById(id, userId);
+        if (!contract) throw new NotFoundError('Umowa');
+        return contract;
+    }
+
+    async generatePDF(id: string, userId: string): Promise<{ buffer: Buffer; filename: string }> {
+        const contract = await contractsRepository.findByIdWithUser(id, userId);
+        if (!contract) throw new NotFoundError('Umowa');
+        if ((contract.templateType ?? 'classic') !== 'classic') {
+            throw new ValidationError('Ta umowa musi być generowana w zapisanym szablonie');
+        }
+
+        return {
+            buffer: await pdfService.generateContractPDF(mapToPDFContract(contract)),
+            filename: `umowa-${contract.number}.pdf`,
+        };
     }
 
     async createContract(userId: string, data: CreateContractInput) {
@@ -108,17 +124,9 @@ export class ContractsService {
         const startDate = toDate(data.startDate);
         const endDate = toDate(data.endDate);
         validateDateRange(startDate, endDate);
-        const number = await generateContractNumber(userId);
 
-        const calculatedItems = data.items.map((item: ContractItemInput, index: number) => ({
-            ...calculateItem(item),
-            position: item.position ?? index,
-        }));
-
-        const totals = sumItems(calculatedItems);
-
-        return contractsRepository.create({
-            number,
+        const items = calculateItems(data.items);
+        const contract = {
             title: data.title,
             description: data.description,
             clientId: data.clientId,
@@ -131,12 +139,14 @@ export class ContractsService {
             paymentDays: data.paymentDays ?? 14,
             notes: data.notes,
             templateType: data.templateType ?? 'classic',
-            blocks: data.blocks !== undefined
-                ? (data.blocks === null ? Prisma.JsonNull : data.blocks as Prisma.InputJsonValue)
-                : undefined,
-            ...totals,
-            items: calculatedItems,
-        });
+            blocks: toBlocksValue(data.blocks),
+            ...sumItems(items),
+            items,
+        };
+
+        return retryOnUniqueViolation(async () =>
+            contractsRepository.create({ ...contract, number: await generateContractNumber(userId) }),
+        );
     }
 
     async updateContract(id: string, userId: string, data: UpdateContractInput) {
@@ -155,54 +165,32 @@ export class ContractsService {
             title: data.title,
             description: data.description,
             status: data.status as ContractStatus | undefined,
-            startDate: data.startDate !== undefined ? toDate(data.startDate) : undefined,
-            endDate: data.endDate !== undefined ? toDate(data.endDate) : undefined,
+            startDate: data.startDate !== undefined ? nextStartDate : undefined,
+            endDate: data.endDate !== undefined ? nextEndDate : undefined,
             signedAt: data.signedAt !== undefined ? toDate(data.signedAt) : undefined,
             terms: data.terms,
             paymentTerms: data.paymentTerms,
             paymentDays: data.paymentDays,
             notes: data.notes,
-            blocks: data.blocks !== undefined
-                ? (data.blocks === null ? Prisma.JsonNull : data.blocks as Prisma.InputJsonValue)
-                : undefined,
+            blocks: toBlocksValue(data.blocks),
         };
 
-        if (data.items && data.items.length > 0) {
-            const calculatedItems = data.items.map((item: ContractItemInput, index: number) => ({
-                ...calculateItem(item),
-                position: item.position ?? index,
-            }));
-
-            const totals = sumItems(calculatedItems);
-
-            const result = await contractsRepository.updateWithItems(
-                id,
-                userId,
-                { ...updateData, ...totals },
-                calculatedItems,
-            );
-            if (!result) throw new NotFoundError('Umowa');
-            return result;
-        }
-
-        const result = await contractsRepository.update(id, userId, updateData);
+        const items = data.items?.length ? calculateItems(data.items) : null;
+        const result = items
+            ? await contractsRepository.updateWithItems(id, userId, { ...updateData, ...sumItems(items) }, items)
+            : await contractsRepository.update(id, userId, updateData);
         if (!result) throw new NotFoundError('Umowa');
         return result;
     }
 
     async updateContractStatus(id: string, userId: string, status: ContractStatus) {
-        const existing = await contractsRepository.findById(id, userId);
-        if (!existing) throw new NotFoundError('Umowa');
-
-        const updateData: UpdateContractInput = { status };
-
-        if (status === 'ACTIVE') {
-            updateData.signedAt = new Date();
-        } else if (status === 'PENDING_SIGNATURE') {
-            (updateData as Record<string, unknown>).sentAt = new Date();
-        }
-
-        return this.updateContract(id, userId, updateData);
+        const result = await contractsRepository.update(id, userId, {
+            status,
+            signedAt: status === 'ACTIVE' ? new Date() : undefined,
+            sentAt: status === 'PENDING_SIGNATURE' ? new Date() : undefined,
+        });
+        if (!result) throw new NotFoundError('Umowa');
+        return result;
     }
 
     async deleteContract(id: string, userId: string) {
@@ -270,12 +258,10 @@ export class ContractsService {
         const contract = await contractsRepository.findPublicToken(id, userId);
         if (!contract) throw new NotFoundError('Umowa');
 
-        const frontendUrl = config.frontendUrl.replace(/\/$/, '');
-
         if (contract.publicToken) {
             return {
                 publicToken: contract.publicToken,
-                publicUrl: `${frontendUrl}/contract/view/${contract.publicToken}`,
+                publicUrl: `${config.frontendUrl}/contract/view/${contract.publicToken}`,
                 alreadyPublished: true,
             };
         }
@@ -285,7 +271,7 @@ export class ContractsService {
 
         return {
             publicToken: token,
-            publicUrl: `${frontendUrl}/contract/view/${token}`,
+            publicUrl: `${config.frontendUrl}/contract/view/${token}`,
             alreadyPublished: false,
         };
     }

@@ -2,6 +2,7 @@
 import { NotificationType } from '@prisma/client';
 import prisma from '../lib/prisma';
 import { createModuleLogger } from '../lib/logger';
+import { followUpTypeLabels } from '../utils/followUpLabels';
 import { emailService } from './email';
 import { getUserEmailConfig } from './settings.service';
 import type { EmailProviderConfig } from '../types';
@@ -37,6 +38,14 @@ interface CommentNotificationData extends OfferNotificationData {
     commentPreview: string;
 }
 
+interface ContractSignedNotificationData {
+    contractId: string;
+    contractNumber: string;
+    contractTitle: string;
+    signerName: string;
+    signerEmail: string;
+}
+
 interface FollowUpReminderNotificationData {
     followUpId: string;
     followUpTitle: string;
@@ -56,15 +65,6 @@ interface SmtpSettingsRow {
     offerNotifications?: boolean;
     followUpReminders?: boolean;
 }
-
-const TYPE_LABELS: Record<string, string> = {
-    CALL: 'Telefon',
-    EMAIL: 'Email',
-    MEETING: 'Spotkanie',
-    TASK: 'Zadanie',
-    REMINDER: 'Przypomnienie',
-    OTHER: 'Inne',
-};
 
 class NotificationService {
     private async createRecord(data: NotificationRecord) {
@@ -226,6 +226,26 @@ class NotificationService {
         }
     }
 
+    async contractSigned(userId: string, data: ContractSignedNotificationData): Promise<void> {
+        try {
+            await this.createRecord({
+                userId,
+                type: 'CONTRACT_SIGNED',
+                title: 'Umowa podpisana',
+                message: `Umowa ${data.contractNumber} "${data.contractTitle}" została podpisana przez ${data.signerName}`,
+                link: `/dashboard/contracts/${data.contractId}`,
+                metadata: {
+                    contractId: data.contractId,
+                    contractNumber: data.contractNumber,
+                    signerName: data.signerName,
+                    signerEmail: data.signerEmail,
+                },
+            });
+        } catch (err: unknown) {
+            logger.error({ err, userId, contractId: data.contractId }, 'Notification error (contractSigned)');
+        }
+    }
+
     async aiInsight(
         userId: string,
         data: { offerId: string; offerNumber: string; outcome: string },
@@ -268,7 +288,7 @@ class NotificationService {
                 year: 'numeric',
             });
 
-            const typeLabel = TYPE_LABELS[data.type] || data.type;
+            const typeLabel = followUpTypeLabels[data.type] || data.type;
 
             await this.createRecord({
                 userId,

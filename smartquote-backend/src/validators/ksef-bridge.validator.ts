@@ -33,6 +33,3 @@ export const ksefWebhookSchema = z.object({
         message: z.string().optional(),
     }),
 });
-
-export type KsefSendInput = z.infer<typeof ksefSendSchema>['body'];
-export type KsefWebhookInput = z.infer<typeof ksefWebhookSchema>['body'];
