@@ -1,5 +1,6 @@
 // src/services/email/templates.ts
 import { followUpTypeLabels, priorityLabels } from '../../utils/followUpLabels';
+import { escapeHtml } from '../../utils/sanitizeHtml';
 
 export interface OfferEmailData {
     readonly offerNumber: string;
@@ -175,17 +176,24 @@ const PRIORITY_COLORS: Record<string, { bg: string; text: string; border: string
     LOW: { bg: '#f8fafc', text: '#475569', border: '#e2e8f0' },
 };
 
+function escapeFields<T extends object>(data: T): T {
+    return Object.fromEntries(
+        Object.entries(data).map(([key, value]) => [key, typeof value === 'string' ? escapeHtml(value) : value]),
+    ) as T;
+}
+
 export const emailTemplates = {
     offerAccepted(data: OfferAcceptedEmailData, url: string) {
+        const safe = escapeFields(data);
         const html = baseTemplate(`
 <div style="text-align:center;margin-bottom:24px;">
 <div style="width:56px;height:56px;background:#ecfdf5;border-radius:28px;line-height:56px;text-align:center;font-size:28px;display:inline-block;margin-bottom:12px;">Check</div>
 <h2 style="margin:0;color:#0f172a;font-size:20px;font-weight:700;">Oferta zaakceptowana!</h2>
 </div>
-<p style="color:#475569;font-size:14px;line-height:1.6;margin:0 0 16px;">Klient <strong>${data.clientName}</strong> zaakceptował ofertę:</p>
+<p style="color:#475569;font-size:14px;line-height:1.6;margin:0 0 16px;">Klient <strong>${safe.clientName}</strong> zaakceptował ofertę:</p>
 ${infoCard(`
-${infoRowFirst('Oferta', data.offerTitle, data.offerNumber)}
-${priceRow('Wartość brutto', formatCurrency(data.totalGross, data.currency), '#0891b2')}
+${infoRowFirst('Oferta', safe.offerTitle, safe.offerNumber)}
+${priceRow('Wartość brutto', formatCurrency(safe.totalGross, safe.currency), '#0891b2')}
 `)}
 ${ctaButton(url, 'Zobacz ofertę →')}`);
         return {
@@ -195,11 +203,12 @@ ${ctaButton(url, 'Zobacz ofertę →')}`);
     },
 
     offerRejected(data: OfferRejectedEmailData, url: string) {
-        const reasonBlock = data.reason
+        const safe = escapeFields(data);
+        const reasonBlock = safe.reason
             ? `<table width="100%" cellpadding="0" cellspacing="0" style="background:#fef2f2;border-radius:12px;border:1px solid #fecaca;margin-top:16px;">
 <tr><td style="padding:16px;">
 <p style="margin:0 0 4px;color:#94a3b8;font-size:12px;text-transform:uppercase;letter-spacing:0.5px;">Powód odrzucenia</p>
-<p style="margin:0;color:#991b1b;font-size:14px;line-height:1.5;">${data.reason}</p>
+<p style="margin:0;color:#991b1b;font-size:14px;line-height:1.5;">${safe.reason}</p>
 </td></tr></table>`
             : '';
 
@@ -208,8 +217,8 @@ ${ctaButton(url, 'Zobacz ofertę →')}`);
 <div style="width:56px;height:56px;background:#fef2f2;border-radius:28px;line-height:56px;text-align:center;font-size:28px;display:inline-block;margin-bottom:12px;">Cross</div>
 <h2 style="margin:0;color:#0f172a;font-size:20px;font-weight:700;">Oferta odrzucona</h2>
 </div>
-<p style="color:#475569;font-size:14px;line-height:1.6;margin:0 0 16px;">Klient <strong>${data.clientName}</strong> odrzucił ofertę:</p>
-${infoCard(infoRowFirst('Oferta', data.offerTitle, data.offerNumber))}
+<p style="color:#475569;font-size:14px;line-height:1.6;margin:0 0 16px;">Klient <strong>${safe.clientName}</strong> odrzucił ofertę:</p>
+${infoCard(infoRowFirst('Oferta', safe.offerTitle, safe.offerNumber))}
 ${reasonBlock}
 ${ctaButton(url, 'Zobacz szczegóły →')}`);
         return {
@@ -219,15 +228,16 @@ ${ctaButton(url, 'Zobacz szczegóły →')}`);
     },
 
     newComment(data: CommentEmailData, url: string) {
+        const safe = escapeFields(data);
         const html = baseTemplate(`
 <div style="text-align:center;margin-bottom:24px;">
 <div style="width:56px;height:56px;background:#eff6ff;border-radius:28px;line-height:56px;text-align:center;font-size:28px;display:inline-block;margin-bottom:12px;">Speech Bubble</div>
 <h2 style="margin:0;color:#0f172a;font-size:20px;font-weight:700;">Nowy komentarz</h2>
 </div>
-<p style="color:#475569;font-size:14px;line-height:1.6;margin:0 0 16px;">Klient <strong>${data.clientName}</strong> dodał komentarz do oferty <strong>${data.offerNumber}</strong>:</p>
+<p style="color:#475569;font-size:14px;line-height:1.6;margin:0 0 16px;">Klient <strong>${safe.clientName}</strong> dodał komentarz do oferty <strong>${safe.offerNumber}</strong>:</p>
 <table width="100%" cellpadding="0" cellspacing="0" style="background:#f0f9ff;border-radius:12px;border:1px solid #bae6fd;">
 <tr><td style="padding:16px;">
-<p style="margin:0;color:#0c4a6e;font-size:14px;line-height:1.6;font-style:italic;">&ldquo;${data.commentPreview}&rdquo;</p>
+<p style="margin:0;color:#0c4a6e;font-size:14px;line-height:1.6;font-style:italic;">&ldquo;${safe.commentPreview}&rdquo;</p>
 </td></tr>
 </table>
 ${ctaButton(url, 'Odpowiedz →')}`);
@@ -238,26 +248,27 @@ ${ctaButton(url, 'Odpowiedz →')}`);
     },
 
     offerLink(data: OfferLinkEmailData) {
+        const safe = escapeFields(data);
         const senderLabel = data.companyName ?? data.sellerName;
-        const validUntilBlock = data.validUntil
-            ? infoRow('Ważna do', formatDate(data.validUntil))
+        const validUntilBlock = safe.validUntil
+            ? infoRow('Ważna do', formatDate(safe.validUntil))
             : '';
 
         const html = baseTemplate(`
-<h2 style="margin:0 0 16px;color:#0f172a;font-size:20px;font-weight:700;">Dzień dobry${data.clientName ? `, ${data.clientName}` : ''}!</h2>
+<h2 style="margin:0 0 16px;color:#0f172a;font-size:20px;font-weight:700;">Dzień dobry${safe.clientName ? `, ${safe.clientName}` : ''}!</h2>
 <p style="color:#475569;font-size:14px;line-height:1.6;margin:0 0 20px;">
-${senderLabel} przygotował dla Ciebie ofertę handlową. Kliknij poniższy przycisk, aby zapoznać się ze szczegółami.
+${escapeHtml(senderLabel)} przygotował dla Ciebie ofertę handlową. Kliknij poniższy przycisk, aby zapoznać się ze szczegółami.
 </p>
 ${infoCard(`
-${infoRowFirst('Oferta', data.offerTitle, data.offerNumber)}
-${priceRow('Wartość brutto', formatCurrency(data.totalGross, data.currency), '#0891b2')}
+${infoRowFirst('Oferta', safe.offerTitle, safe.offerNumber)}
+${priceRow('Wartość brutto', formatCurrency(safe.totalGross, safe.currency), '#0891b2')}
 ${validUntilBlock}
 `)}
-${ctaButton(data.publicUrl, 'Zobacz ofertę →')}
+${ctaButton(safe.publicUrl, 'Zobacz ofertę →')}
 <p style="color:#64748b;font-size:13px;line-height:1.6;margin:16px 0 0;">
 Na stronie oferty możesz przeglądać pozycje, wybierać opcje, zadawać pytania i zaakceptować lub odrzucić ofertę.
 </p>
-${sellerSignature(data.sellerName, data.companyName)}`);
+${sellerSignature(safe.sellerName, safe.companyName)}`);
         return {
             subject: `Oferta ${data.offerNumber} - ${data.offerTitle} | ${senderLabel}`,
             html,
@@ -265,8 +276,9 @@ ${sellerSignature(data.sellerName, data.companyName)}`);
     },
 
     acceptanceConfirmation(data: AcceptanceConfirmationEmailData) {
-        const variantBlock = data.selectedVariant
-            ? infoRow('Wybrany wariant', `<strong>${data.selectedVariant}</strong>`)
+        const safe = escapeFields(data);
+        const variantBlock = safe.selectedVariant
+            ? infoRow('Wybrany wariant', `<strong>${safe.selectedVariant}</strong>`)
             : '';
 
         const html = baseTemplate(`
@@ -275,18 +287,18 @@ ${sellerSignature(data.sellerName, data.companyName)}`);
 <h2 style="margin:0;color:#0f172a;font-size:20px;font-weight:700;">Potwierdzenie akceptacji oferty</h2>
 </div>
 <p style="color:#475569;font-size:14px;line-height:1.6;margin:0 0 20px;">
-Dzień dobry${data.clientName ? `, ${data.clientName}` : ''}! Potwierdzamy przyjęcie Twojej akceptacji oferty.
+Dzień dobry${safe.clientName ? `, ${safe.clientName}` : ''}! Potwierdzamy przyjęcie Twojej akceptacji oferty.
 </p>
 ${infoCard(`
-${infoRowFirst('Oferta', data.offerTitle, data.offerNumber)}
-${priceRow('Wartość brutto', formatCurrency(data.totalGross, data.currency), '#0891b2')}
+${infoRowFirst('Oferta', safe.offerTitle, safe.offerNumber)}
+${priceRow('Wartość brutto', formatCurrency(safe.totalGross, safe.currency), '#0891b2')}
 ${variantBlock}
-${infoRow('Data akceptacji', formatDateTime(data.acceptedAt))}
+${infoRow('Data akceptacji', formatDateTime(safe.acceptedAt))}
 `)}
 <table width="100%" cellpadding="0" cellspacing="0" style="background:#f0fdf4;border-radius:12px;border:1px solid #bbf7d0;margin-top:16px;">
 <tr><td style="padding:16px;">
 <p style="margin:0 0 4px;color:#94a3b8;font-size:12px;text-transform:uppercase;letter-spacing:0.5px;">Cyfrowy odcisk treści (SHA-256)</p>
-<p style="margin:0;color:#166534;font-size:12px;font-family:monospace;word-break:break-all;line-height:1.6;">${data.contentHash}</p>
+<p style="margin:0;color:#166534;font-size:12px;font-family:monospace;word-break:break-all;line-height:1.6;">${safe.contentHash}</p>
 </td></tr>
 </table>
 <p style="color:#64748b;font-size:12px;line-height:1.6;margin:16px 0 0;">
@@ -294,29 +306,30 @@ Ten hash jest unikalnym odciskiem cyfrowym treści oferty w momencie akceptacji.
 Każda zmiana w treści oferty spowodowałaby wygenerowanie innego hasha - co potwierdza,
 że dokument nie został zmodyfikowany po akceptacji.
 </p>
-${ctaButton(data.publicUrl, 'Zobacz ofertę i pobierz PDF →')}
-${sellerSignature(data.sellerName, data.companyName)}`);
+${ctaButton(safe.publicUrl, 'Zobacz ofertę i pobierz PDF →')}
+${sellerSignature(safe.sellerName, safe.companyName)}`);
         return { subject: `Potwierdzenie akceptacji oferty ${data.offerNumber}`, html };
     },
 
     signatureConfirmation(data: SignatureConfirmationEmailData) {
+        const safe = escapeFields(data);
         const html = baseTemplate(`
 <div style="text-align:center;margin-bottom:24px;">
 <div style="width:56px;height:56px;background:#ecfdf5;border-radius:28px;line-height:56px;text-align:center;font-size:28px;display:inline-block;margin-bottom:12px;">Pen</div>
 <h2 style="margin:0;color:#0f172a;font-size:20px;font-weight:700;">Potwierdzenie podpisu umowy</h2>
 </div>
 <p style="color:#475569;font-size:14px;line-height:1.6;margin:0 0 20px;">
-Dzień dobry${data.signerName ? `, ${data.signerName}` : ''}! Potwierdzamy złożenie podpisu elektronicznego pod umową.
+Dzień dobry${safe.signerName ? `, ${safe.signerName}` : ''}! Potwierdzamy złożenie podpisu elektronicznego pod umową.
 </p>
 ${infoCard(`
-${infoRowFirst('Umowa', data.contractTitle, data.contractNumber)}
-${priceRow('Wartość brutto', formatCurrency(data.totalGross, data.currency), '#059669')}
-${infoRow('Data podpisu', formatDateTime(data.signedAt))}
+${infoRowFirst('Umowa', safe.contractTitle, safe.contractNumber)}
+${priceRow('Wartość brutto', formatCurrency(safe.totalGross, safe.currency), '#059669')}
+${infoRow('Data podpisu', formatDateTime(safe.signedAt))}
 `)}
 <table width="100%" cellpadding="0" cellspacing="0" style="background:#f0fdf4;border-radius:12px;border:1px solid #bbf7d0;margin-top:16px;">
 <tr><td style="padding:16px;">
 <p style="margin:0 0 4px;color:#94a3b8;font-size:12px;text-transform:uppercase;letter-spacing:0.5px;">Cyfrowy odcisk treści (SHA-256)</p>
-<p style="margin:0;color:#166534;font-size:12px;font-family:monospace;word-break:break-all;line-height:1.6;">${data.contentHash}</p>
+<p style="margin:0;color:#166534;font-size:12px;font-family:monospace;word-break:break-all;line-height:1.6;">${safe.contentHash}</p>
 </td></tr>
 </table>
 <p style="color:#64748b;font-size:12px;line-height:1.6;margin:16px 0 0;">
@@ -324,21 +337,22 @@ Ten hash jest unikalnym odciskiem cyfrowym treści umowy w momencie podpisu.
 Każda zmiana w treści umowy spowodowałaby wygenerowanie innego hasha - co potwierdza,
 że dokument nie został zmodyfikowany po podpisaniu.
 </p>
-${ctaButtonEmerald(data.publicUrl, 'Zobacz umowę i pobierz PDF →')}
-${sellerSignature(data.sellerName, data.companyName)}`);
+${ctaButtonEmerald(safe.publicUrl, 'Zobacz umowę i pobierz PDF →')}
+${sellerSignature(safe.sellerName, safe.companyName)}`);
         return { subject: `Potwierdzenie podpisu umowy ${data.contractNumber}`, html };
     },
 
     followUpReminder(data: FollowUpReminderEmailData, url: string) {
-        const typeLabel = followUpTypeLabels[data.type] ?? data.type;
-        const priorityLabel = priorityLabels[data.priority] ?? data.priority;
-        const pColor = PRIORITY_COLORS[data.priority] ?? PRIORITY_COLORS.MEDIUM;
+        const safe = escapeFields(data);
+        const typeLabel = followUpTypeLabels[safe.type] ?? safe.type;
+        const priorityLabel = priorityLabels[safe.priority] ?? safe.priority;
+        const pColor = PRIORITY_COLORS[safe.priority] ?? PRIORITY_COLORS.MEDIUM;
 
         const contextLines: string[] = [];
-        if (data.clientName) contextLines.push(`<strong>Klient:</strong> ${data.clientName}`);
-        if (data.offerNumber) contextLines.push(`<strong>Oferta:</strong> ${data.offerNumber}`);
-        if (data.contractNumber)
-            contextLines.push(`<strong>Umowa:</strong> ${data.contractNumber}`);
+        if (safe.clientName) contextLines.push(`<strong>Klient:</strong> ${safe.clientName}`);
+        if (safe.offerNumber) contextLines.push(`<strong>Oferta:</strong> ${safe.offerNumber}`);
+        if (safe.contractNumber)
+            contextLines.push(`<strong>Umowa:</strong> ${safe.contractNumber}`);
 
         const contextBlock =
             contextLines.length > 0
@@ -357,7 +371,7 @@ ${contextLines.map((l) => `<p style="margin:0 0 4px;color:#475569;font-size:13px
 ${infoCard(`
 <tr><td style="padding:16px;">
 <p style="margin:0 0 4px;color:#94a3b8;font-size:12px;text-transform:uppercase;letter-spacing:0.5px;">Tytuł</p>
-<p style="margin:0;color:#0f172a;font-size:15px;font-weight:600;">${data.followUpTitle}</p>
+<p style="margin:0;color:#0f172a;font-size:15px;font-weight:600;">${safe.followUpTitle}</p>
 </td></tr>
 <tr><td style="padding:0 16px 16px;">
 <table cellpadding="0" cellspacing="0" role="presentation"><tr>
@@ -371,7 +385,7 @@ ${infoCard(`
 </td></tr>
 <tr><td style="padding:0 16px 16px;">
 <p style="margin:0 0 4px;color:#94a3b8;font-size:12px;text-transform:uppercase;letter-spacing:0.5px;">Termin</p>
-<p style="margin:0;color:#dc2626;font-size:14px;font-weight:600;">Warning ${data.dueDateFormatted} (zaległy)</p>
+<p style="margin:0;color:#dc2626;font-size:14px;font-weight:600;">Warning ${safe.dueDateFormatted} (zaległy)</p>
 </td></tr>
 ${contextBlock}
 `)}

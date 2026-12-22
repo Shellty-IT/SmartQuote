@@ -28,3 +28,15 @@ export function sanitizeRichText<T extends string | null | undefined>(html: T): 
         },
     }) as T;
 }
+
+const HTML_ENTITIES: Record<string, string> = {
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+};
+
+export function escapeHtml(text: string): string {
+    return text.replace(/[&<>"']/g, (char) => HTML_ENTITIES[char]);
+}

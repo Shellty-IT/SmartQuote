@@ -1,6 +1,7 @@
 // src/services/email/email-transport.ts
 import nodemailer from 'nodemailer';
 import { createModuleLogger } from '../../lib/logger';
+import { sanitizeRichText } from '../../utils/sanitizeHtml';
 import { sendViaResend, withTimeout } from './resend-transport';
 import type { EmailLogStatus, EmailProviderConfig, SmtpConfig } from '../../types';
 
@@ -22,7 +23,7 @@ export interface MailOptions {
 }
 
 export function buildHtmlBody(text: string): string {
-    const paragraphs = text
+    const paragraphs = sanitizeRichText(text)
         .split('\n')
         .map((line) => line.trim())
         .filter((line) => line.length > 0)
