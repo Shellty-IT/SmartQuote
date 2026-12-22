@@ -3,7 +3,6 @@
 // Visual design matches the Umowa - Krótka standalone HTML file exactly.
 
 import {
-    buildDefaultContractBlocks,
     mergeContractWithDefaults,
     type ContractShortBlocks,
     type ContractSectionKey,
@@ -735,21 +734,4 @@ ${sectionsHtml}
 
 ${editorMode ? buildEditorScript() : ''}`,
     })
-}
-
-/** Convenience: build from raw (possibly partial) saved blocks object */
-export function buildContractShortHtmlFromSaved(
-    savedBlocks: unknown,
-    options: ContractHtmlOptions = {},
-): string {
-    const parsed =
-        savedBlocks && typeof savedBlocks === 'object'
-            ? (savedBlocks as Partial<ContractShortBlocks>)
-            : null
-    return buildContractShortHtml(parsed, options)
-}
-
-/** Build default blocks for use in template previews */
-export function buildContractShortHtmlDefault(options: ContractHtmlOptions = {}): string {
-    return buildContractShortHtml(buildDefaultContractBlocks(), options)
 }

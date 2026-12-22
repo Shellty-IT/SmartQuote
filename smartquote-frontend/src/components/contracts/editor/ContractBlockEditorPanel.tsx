@@ -3,68 +3,18 @@
 'use client'
 
 import { useState } from 'react'
-import { X, Plus, Trash2, GripVertical, ChevronUp, ChevronDown } from 'lucide-react'
+import { Plus, Trash2, GripVertical, ChevronUp, ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui'
 import type {
     ContractShortBlocks,
-    ContractPageBreakKey,
     ContractSectionKey,
 } from '@/lib/pdf/contract-short-blocks'
 import { ALL_CONTRACT_SECTION_KEYS as SECTION_KEYS } from '@/lib/pdf/contract-short-blocks'
 import { AiGenerateButton, type OfferContext } from '@/components/offers/editor/block-editors'
+import { PageBreakSectionManager } from './PageBreakSectionManager'
+import { Field, TextArea, SectionTitle, PanelHeader } from './titled-panel-fields'
 
 // ── Shared field components ───────────────────────────────────────────────────
-
-function Field({
-    label,
-    value,
-    onChange,
-    placeholder,
-    type = 'text',
-}: {
-    label: string
-    value: string
-    onChange: (v: string) => void
-    placeholder?: string
-    type?: string
-}) {
-    return (
-        <div className="space-y-1">
-            <label className="block text-xs font-medium text-muted-foreground">{label}</label>
-            <input
-                type={type}
-                value={value}
-                onChange={(e) => onChange(e.target.value)}
-                placeholder={placeholder}
-                className="w-full rounded-md border border-border bg-background px-3 py-1.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
-            />
-        </div>
-    )
-}
-
-function TextArea({
-    label,
-    value,
-    onChange,
-    rows = 3,
-}: {
-    label: string
-    value: string
-    onChange: (v: string) => void
-    rows?: number
-}) {
-    return (
-        <div className="space-y-1">
-            <label className="block text-xs font-medium text-muted-foreground">{label}</label>
-            <textarea
-                value={value}
-                onChange={(e) => onChange(e.target.value)}
-                rows={rows}
-                className="w-full rounded-md border border-border bg-background px-3 py-1.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 resize-y"
-            />
-        </div>
-    )
-}
 
 function CheckboxField({
     label,
@@ -86,16 +36,6 @@ function CheckboxField({
             <span className="text-sm text-foreground">{label}</span>
         </label>
     )
-}
-
-function SectionTitle({
-    value,
-    onChange,
-}: {
-    value: string
-    onChange: (v: string) => void
-}) {
-    return <Field label="Tytuł sekcji" value={value} onChange={onChange} />
 }
 
 // ── Items list editor ─────────────────────────────────────────────────────────
@@ -172,23 +112,6 @@ function ItemsList({
             >
                 <Plus className="h-3.5 w-3.5" />
                 Dodaj pozycję
-            </button>
-        </div>
-    )
-}
-
-// ── Panel header ──────────────────────────────────────────────────────────────
-
-function PanelHeader({ title, onClose }: { title: string; onClose: () => void }) {
-    return (
-        <div className="flex items-center justify-between border-b border-border px-4 py-3 bg-card">
-            <h3 className="text-sm font-semibold text-foreground">{title}</h3>
-            <button
-                type="button"
-                onClick={onClose}
-                className="rounded-md p-1 text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
-            >
-                <X className="h-4 w-4" />
             </button>
         </div>
     )
@@ -665,144 +588,15 @@ const SECTION_LABELS: Record<ContractSectionKey, string> = {
     finalProvisions: 'Postanowienia Końcowe',
 }
 
-export function SectionManagerPanel({
-    blocks,
-    onSave,
-    onClose,
-}: {
-    blocks: ContractShortBlocks
-    onSave: (b: ContractShortBlocks) => void
-    onClose: () => void
-}) {
-    const activeSections = blocks.sections
-    const removedSections = SECTION_KEYS.filter((k) => !activeSections.includes(k))
-    const pageBreakAfter = blocks.pageBreakAfter ?? []
-
-    const togglePageBreakAfter = (key: ContractPageBreakKey) => {
-        onSave({
-            ...blocks,
-            pageBreakAfter: pageBreakAfter.includes(key)
-                ? pageBreakAfter.filter((k) => k !== key)
-                : [...pageBreakAfter, key],
-        })
-    }
-
-    const removeSection = (key: ContractSectionKey) => {
-        const next = activeSections.filter((k) => k !== key)
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const rawBlock = blocks[key] as any
-        const updatedBlock = { ...rawBlock }
-        if ('enabled' in updatedBlock) updatedBlock.enabled = false
-        onSave({ ...blocks, [key]: updatedBlock, sections: next, pageBreakAfter: pageBreakAfter.filter((k) => k !== key) })
-    }
-
-    const restoreSection = (key: ContractSectionKey) => {
-        // Restore in canonical order (original SECTION_KEYS order)
-        const next = SECTION_KEYS.filter((k) => activeSections.includes(k) || k === key)
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const rawBlock = blocks[key] as any
-        const updatedBlock = { ...rawBlock }
-        if ('enabled' in updatedBlock) updatedBlock.enabled = true
-        onSave({ ...blocks, [key]: updatedBlock, sections: next })
-    }
-
-    const moveSection = (idx: number, dir: -1 | 1) => {
-        const j = idx + dir
-        if (j < 0 || j >= activeSections.length) return
-        const next = [...activeSections]
-        ;[next[idx], next[j]] = [next[j], next[idx]]
-        onSave({ ...blocks, sections: next })
-    }
-
+export function SectionManagerPanel({ blocks, onSave, onClose }: { blocks: ContractShortBlocks; onSave: (b: ContractShortBlocks) => void; onClose: () => void }) {
     return (
-        <div className="flex flex-col h-full">
-            <PanelHeader title="Sekcje dokumentu" onClose={onClose} />
-            <div className="flex-1 overflow-y-auto p-4 space-y-4">
-                <div className="space-y-1">
-                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">Aktywne sekcje</p>
-                    <div className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2">
-                        <span className="text-xs text-muted-foreground w-5 flex-shrink-0">0</span>
-                        <span className="flex-1 text-sm text-foreground">Naglowek / strona tytulowa</span>
-                        <label className="flex cursor-pointer items-center gap-1 text-[10px] text-muted-foreground whitespace-nowrap">
-                            <input
-                                type="checkbox"
-                                checked={pageBreakAfter.includes('header')}
-                                onChange={() => togglePageBreakAfter('header')}
-                                className="h-3 w-3 rounded border-border text-primary focus:ring-ring"
-                            />
-                            nowa str.
-                        </label>
-                    </div>
-                    {activeSections.map((key, idx) => (
-                        <div
-                            key={key}
-                            className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2"
-                        >
-                            <span className="text-xs text-muted-foreground w-5 flex-shrink-0">§{idx + 1}</span>
-                            <span className="flex-1 text-sm text-foreground">{SECTION_LABELS[key]}</span>
-                            <label className="flex cursor-pointer items-center gap-1 text-[10px] text-muted-foreground whitespace-nowrap">
-                                <input
-                                    type="checkbox"
-                                    checked={pageBreakAfter.includes(key)}
-                                    onChange={() => togglePageBreakAfter(key)}
-                                    className="h-3 w-3 rounded border-border text-primary focus:ring-ring"
-                                />
-                                nowa str.
-                            </label>
-                            <div className="flex items-center gap-0.5 flex-shrink-0">
-                                <button
-                                    type="button"
-                                    onClick={() => moveSection(idx, -1)}
-                                    disabled={idx === 0}
-                                    className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-secondary/60 disabled:opacity-30 disabled:pointer-events-none"
-                                    title="Przesuń wyżej"
-                                >
-                                    <ChevronUp className="h-3.5 w-3.5" />
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => moveSection(idx, 1)}
-                                    disabled={idx === activeSections.length - 1}
-                                    className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-secondary/60 disabled:opacity-30 disabled:pointer-events-none"
-                                    title="Przesuń niżej"
-                                >
-                                    <ChevronDown className="h-3.5 w-3.5" />
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => removeSection(key)}
-                                    className="p-1 rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                                    title="Usuń sekcję"
-                                >
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                </button>
-                            </div>
-                        </div>
-                    ))}
-                </div>
-
-                {removedSections.length > 0 && (
-                    <div className="space-y-1">
-                        <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">Usunięte z dokumentu</p>
-                        {removedSections.map((key) => (
-                            <div
-                                key={key}
-                                className="flex items-center justify-between gap-2 rounded-lg border border-dashed border-border bg-muted/30 px-3 py-2"
-                            >
-                                <span className="text-sm text-muted-foreground">{SECTION_LABELS[key]}</span>
-                                <button
-                                    type="button"
-                                    onClick={() => restoreSection(key)}
-                                    className="text-xs text-primary hover:text-primary/80 font-medium"
-                                >
-                                    + Przywróć
-                                </button>
-                            </div>
-                        ))}
-                    </div>
-                )}
-            </div>
-        </div>
+        <PageBreakSectionManager
+            blocks={blocks}
+            allSections={SECTION_KEYS}
+            labels={SECTION_LABELS}
+            onSave={onSave}
+            onClose={onClose}
+        />
     )
 }
 

@@ -1,82 +1,26 @@
 // src/lib/pdf/contract-dedicated-html.ts
 // HTML generator for the "System dedykowany" contract template.
 // Navy #1B3A5C / Gold #C9A84C design — same as services template.
-import { buildHtmlDocument, buildContractPageRule, CONTRACT_ORPHANS_CSS, escapeHtml as esc, safeImageSrc } from './html-shell'
-import { withPageBreakAfter } from './section-layout'
 import {
-    type ContractDedicatedBlocks,
-    type DedicatedSectionKey,
-    mergeDedicatedWithDefaults,
-} from './contract-dedicated-blocks'
-
-export interface ContractDedicatedHtmlOptions {
-    editorMode?: boolean
-    zoom?: number
-    activeSection?: string | null
-}
-
-// ── Helpers ───────────────────────────────────────────────────────────────────
-
-function blank(val: string | undefined | null, label: string): string {
-    const v = (val ?? '').trim()
-    return v
-        ? `<span>${esc(v)}</span>`
-        : `<span style="color:inherit;font-weight:500;">${esc(label)}</span>`
-}
-
-function sectionAttr(key: string, editorMode: boolean, activeSection?: string | null): string {
-    if (!editorMode) return ''
-    const isActive = activeSection === key
-    return ` data-sq-section="${key}" style="cursor:pointer;border-radius:4px;transition:outline 0.1s;${isActive ? 'outline:2px solid #C9A84C;outline-offset:2px;' : ''}"`
-}
-
-// ── CSS ───────────────────────────────────────────────────────────────────────
-
-function buildCss(editorMode: boolean, zoom: number): string {
-    return `*{box-sizing:border-box;}
-html,body{margin:0;padding:0;}
-body{background:#EEF1F5;font-family:'Source Sans 3',system-ui,sans-serif;color:#0F172A;font-size:${zoom < 0.8 ? 13 : 13.5}px;line-height:1.65;-webkit-font-smoothing:antialiased;}
-.doc{max-width:800px;margin:0 auto;background:#fff;box-shadow:0 1px 8px rgba(15,23,42,0.12);}
-.bar-inner{max-width:800px;margin:0 auto;padding:18px 48px;}
-.two-col{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
-table{border-collapse:collapse;width:100%;}
-th,td{text-align:left;}
-p{margin:6px 0;}
-@media(max-width:768px){.two-col{grid-template-columns:1fr!important;}.bar-inner,.content,.titlebar,.footerbar{padding-left:20px!important;padding-right:20px!important;}}
-${buildContractPageRule()}
-${CONTRACT_ORPHANS_CSS}
-.content>div{break-inside:auto;page-break-inside:auto;}
-h2{break-after:avoid;page-break-after:avoid;}
-@media print{body{font-size:11pt;background:#fff;}.doc{box-shadow:none;}.page-break{page-break-before:always;}}
-${editorMode ? `[data-sq-section]:hover{outline:2px solid #C9A84C;outline-offset:2px;}` : ''}`
-}
-
-function buildEditorScript(): string {
-    return `<script>
-(function(){
-  document.querySelectorAll('[data-sq-section]').forEach(function(el){
-    el.addEventListener('click',function(e){
-      e.stopPropagation();
-      var key=el.getAttribute('data-sq-section');
-      window.parent.postMessage({type:'sq:editSection',sectionKey:key},'*');
-    });
-  });
-})();
-</script>`
-}
+    blank,
+    buildNavyContractCss,
+    NAVY_CONTRACT_EDITOR_SCRIPT,
+    renderLogo,
+    sectionAttr,
+    type NavyContractHtmlOptions,
+} from './contract-navy-base'
+import { buildHtmlDocument, escapeHtml as esc } from './html-shell'
+import { withPageBreakAfter } from './section-layout'
+import type { ContractDedicatedBlocks, DedicatedSectionKey } from './contract-dedicated-blocks'
 
 // ── Section renderers ─────────────────────────────────────────────────────────
 
 function renderHeader(b: ContractDedicatedBlocks): string {
-    const logoUrl = safeImageSrc(b.header.logoDarkUrl || b.header.logoUrl)
-    const logo = logoUrl
-        ? `<img src="${logoUrl}" alt="Logo firmy" style="display:block;max-width:120px;max-height:48px;object-fit:contain;object-position:left center;" />`
-        : `<div style="width:68px;height:40px;border:1px solid rgba(201,168,76,.6);display:flex;align-items:center;justify-content:center;color:#C9A84C;font-size:10px;font-weight:600;letter-spacing:2px;">LOGO</div>`
     return `
 <div style="width:100%;background:#1B3A5C;">
   <div class="bar-inner" style="display:flex;justify-content:space-between;align-items:center;gap:16px;">
     <div style="display:flex;align-items:center;gap:14px;">
-      ${logo}
+      ${renderLogo(b.header)}
       <span style="color:#C9A84C;font-size:13px;font-weight:500;">${esc(b.header.website || 'www.twoja-strona.pl')}</span>
     </div>
     <div style="text-align:right;color:#fff;font-size:11px;line-height:1.8;">
@@ -460,7 +404,7 @@ function renderSection(
 
 export function buildContractDedicatedHtml(
     blocks: ContractDedicatedBlocks,
-    options: ContractDedicatedHtmlOptions = {},
+    options: NavyContractHtmlOptions = {},
 ): string {
     const { editorMode = false, zoom = 1.0, activeSection = null } = options
     const b = blocks
@@ -478,7 +422,7 @@ export function buildContractDedicatedHtml(
 
     return buildHtmlDocument({
         title: 'Umowa IT — System dedykowany',
-        css: buildCss(editorMode, zoom),
+        css: buildNavyContractCss(editorMode, zoom),
         body: `<div class="doc">
   ${withPageBreakAfter(`<div${headerAttr}>${renderHeader(b)}${renderTitle(b)}</div>`, b.pageBreakAfter.includes('header'))}
   <div class="content" style="padding:24px 48px 40px;">
@@ -490,18 +434,6 @@ export function buildContractDedicatedHtml(
     <div style="color:#475569;font-size:11px;margin-top:4px;">Nr umowy: ${esc(b.header.contractNumber)}</div>
   </div>
 </div>
-${editorMode ? buildEditorScript() : ''}`,
+${editorMode ? NAVY_CONTRACT_EDITOR_SCRIPT : ''}`,
     })
-}
-
-export function buildContractDedicatedHtmlFromSaved(
-    savedBlocks: unknown,
-    options: ContractDedicatedHtmlOptions = {},
-): string {
-    const blocks = mergeDedicatedWithDefaults(
-        savedBlocks && typeof savedBlocks === 'object'
-            ? (savedBlocks as Partial<ContractDedicatedBlocks>)
-            : null,
-    )
-    return buildContractDedicatedHtml(blocks, options)
 }

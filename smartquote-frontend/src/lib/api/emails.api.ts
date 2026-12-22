@@ -33,9 +33,6 @@ export const emailsApi = {
     getTemplates: () =>
         api.get<EmailTemplate[]>('/emails/templates/list'),
 
-    getTemplate: (id: string) =>
-        api.get<EmailTemplate>(`/emails/templates/${id}`),
-
     createTemplate: (data: CreateEmailTemplateInput) =>
         api.post<EmailTemplate>('/emails/templates', data),
 

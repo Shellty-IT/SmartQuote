@@ -5,12 +5,10 @@ import {
     asNumberOrNull,
     parseClientSelectedSnapshot,
     inferSelectedVariantFromInteractions,
-    safeJsonParse,
     extractJson,
-    priorityLabels,
-    followUpTypeLabels,
     offerStatusLabels,
 } from '../services/ai/core';
+import { priorityLabels, followUpTypeLabels } from '../utils/followUpLabels';
 
 // ── isRecord ─────────────────────────────────────────────────────────────────
 
@@ -277,41 +275,6 @@ describe('inferSelectedVariantFromInteractions', () => {
         ];
         // Iterates from end, so returns 'Second'
         expect(inferSelectedVariantFromInteractions(interactions)).toBe('Second');
-    });
-});
-
-// ── safeJsonParse ─────────────────────────────────────────────────────────────
-
-describe('safeJsonParse', () => {
-    it('parses valid JSON object', () => {
-        const result = safeJsonParse('{"key":"value"}');
-        expect(result).toEqual({ key: 'value' });
-    });
-
-    it('returns empty object for invalid JSON', () => {
-        expect(safeJsonParse('not-json')).toEqual({});
-    });
-
-    it('returns empty object for empty string', () => {
-        expect(safeJsonParse('')).toEqual({});
-    });
-
-    it('parses nested objects', () => {
-        const result = safeJsonParse('{"a":{"b":1}}');
-        expect(result).toEqual({ a: { b: 1 } });
-    });
-
-    it('returns empty object for JSON array (not a record)', () => {
-        // JSON.parse('[1,2,3]') returns an array, but return type is Record, so cast
-        const result = safeJsonParse('[1,2,3]');
-        expect(Array.isArray(result)).toBe(true); // function returns whatever JSON.parse gives
-    });
-
-    it('returns empty object for JSON null', () => {
-        // JSON.parse('null') = null, not an object; function returns it as Record
-        const result = safeJsonParse('null');
-        // Function just returns JSON.parse result cast to Record — null is returned
-        expect(result).toBeNull();
     });
 });
 

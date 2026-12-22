@@ -3,6 +3,7 @@
 import { Prisma, OfferStatus } from '@prisma/client';
 import prisma from '../lib/prisma';
 import { parseQueryInt } from '../utils/queryParsers';
+import { userWithCompanySelect } from './userWithCompany.select';
 
 export interface OffersFilter {
     userId: string;
@@ -108,28 +109,7 @@ const offerWithUserInclude = {
     lead: true,
     items: { orderBy: { position: 'asc' } as const },
     acceptanceLog: true,
-    user: {
-        select: {
-            id: true,
-            email: true,
-            name: true,
-            phone: true,
-            companyInfo: {
-                select: {
-                    name: true,
-                    nip: true,
-                    address: true,
-                    city: true,
-                    postalCode: true,
-                    phone: true,
-                    email: true,
-                    logo: true,
-                    logoLight: true,
-                    website: true,
-                } as const,
-            },
-        } as const,
-    },
+    user: { select: userWithCompanySelect },
 } as const;
 
 function mapItemToPrisma(item: OfferItemData): Prisma.OfferItemCreateWithoutOfferInput {
@@ -196,46 +176,6 @@ export class OffersRepository {
                     } as const,
                 },
             },
-        });
-    }
-
-    async findByIdForPDFAttachment(id: string, userId: string) {
-        return prisma.offer.findFirst({
-            where: { id, userId },
-            include: {
-                client: true,
-                lead: true,
-                items: { orderBy: { position: 'asc' } as const },
-                user: {
-                    select: {
-                        id: true,
-                        email: true,
-                        name: true,
-                        phone: true,
-                        companyInfo: {
-                            select: {
-                                name: true,
-                                nip: true,
-                                address: true,
-                                city: true,
-                                postalCode: true,
-                                phone: true,
-                                email: true,
-                                website: true,
-                                logo: true,
-                                logoLight: true,
-                            } as const,
-                        },
-                    } as const,
-                },
-                acceptanceLog: true,
-            },
-        });
-    }
-
-    async findByPublicToken(publicToken: string) {
-        return prisma.offer.findFirst({
-            where: { publicToken },
         });
     }
 
@@ -373,10 +313,6 @@ export class OffersRepository {
         });
     }
 
-    async count(userId: string) {
-        return prisma.offer.count({ where: { userId } });
-    }
-
     // Offers without blocks always carry their real price in the totalGross
     // column, so their value can be summed in SQL. Offers with blocks may have
     // a price override buried in the JSON (see syncTotalsFromBlocks) and need
@@ -386,7 +322,7 @@ export class OffersRepository {
     async groupByStatusValueWithoutBlocks(userId: string) {
         return prisma.offer.groupBy({
             by: ['status'],
-            where: { userId, blocks: { equals: Prisma.JsonNull } },
+            where: { userId, blocks: { equals: Prisma.AnyNull } },
             _sum: { totalGross: true },
         });
     }
@@ -402,13 +338,6 @@ export class OffersRepository {
                 totalVat: true,
                 totalGross: true,
             },
-        });
-    }
-
-    async aggregateTotalGross(userId: string, statusFilter?: OfferStatus) {
-        return prisma.offer.aggregate({
-            where: { userId, ...(statusFilter ? { status: statusFilter } : {}) },
-            _sum: { totalGross: true },
         });
     }
 

@@ -1,10 +1,12 @@
 // src/services/ksef-bridge.service.ts
 
 import crypto from 'crypto';
+import { Client, CompanyInfo, Prisma } from '@prisma/client';
 import prisma from '../lib/prisma';
 import { config } from '../config';
 import { createModuleLogger } from '../lib/logger';
-import { ExternalServiceError } from '../errors/domain.errors';
+import { DomainError, ExternalServiceError } from '../errors/domain.errors';
+import { serializeItem } from '../utils/serializeItem';
 
 const log = createModuleLogger('ksef-bridge');
 
@@ -49,6 +51,36 @@ function evictExpiredCache(): void {
         const toDelete = sorted.slice(0, availabilityCache.size - Math.floor(AVAILABILITY_CACHE_MAX * 0.8));
         for (const [key] of toDelete) availabilityCache.delete(key);
     }
+}
+
+const ksefOfferInclude = {
+    client: true,
+    items: { where: { isSelected: true }, orderBy: { position: 'asc' } },
+    user: { select: { companyInfo: true } },
+} satisfies Prisma.OfferInclude;
+
+type KsefOffer = Prisma.OfferGetPayload<{ include: typeof ksefOfferInclude }>;
+
+function mapParty(party: Pick<CompanyInfo | Client, 'name' | 'nip' | 'address' | 'city' | 'postalCode'> | null) {
+    return {
+        name: party?.name || '',
+        nip: party?.nip || '',
+        address: party?.address || '',
+        city: party?.city || '',
+        postalCode: party?.postalCode || '',
+    };
+}
+
+function mapInvoiceData(offer: KsefOffer) {
+    return {
+        seller: mapParty(offer.user.companyInfo),
+        buyer: mapParty(offer.client),
+        items: offer.items.map(serializeItem),
+    };
+}
+
+function offerNotFound(): DomainError {
+    return new DomainError('NOT_FOUND', 'Oferta nie znaleziona lub nie ma statusu ACCEPTED', 404);
 }
 
 function calculateDueDate(paymentDays: number): string {
@@ -154,23 +186,9 @@ export class KsefBridgeService {
     }
 
     async getPreviewData(offerId: string, userId: string) {
-        const offer = await prisma.offer.findFirst({
-            where: { id: offerId, userId, status: 'ACCEPTED' },
-            include: {
-                client: true,
-                items: { orderBy: { position: 'asc' } },
-                user: {
-                    select: {
-                        companyInfo: true,
-                    },
-                },
-            },
-        });
+        const offer = await this.findAcceptedOffer(offerId, userId);
+        if (!offer?.client) throw offerNotFound();
 
-        if (!offer) return null;
-        if (!offer.client) return null;
-
-        const activeItems = offer.items.filter((item) => item.isSelected);
         const today = new Date().toISOString().split('T')[0];
 
         return {
@@ -187,32 +205,7 @@ export class KsefBridgeService {
             },
             suggestedIssueDate: today,
             suggestedDueDate: calculateDueDate(offer.paymentDays),
-            seller: {
-                name: offer.user.companyInfo?.name || '',
-                nip: offer.user.companyInfo?.nip || '',
-                address: offer.user.companyInfo?.address || '',
-                city: offer.user.companyInfo?.city || '',
-                postalCode: offer.user.companyInfo?.postalCode || '',
-            },
-            buyer: {
-                name: offer.client.name,
-                nip: offer.client.nip || '',
-                address: offer.client.address || '',
-                city: offer.client.city || '',
-                postalCode: offer.client.postalCode || '',
-            },
-            items: activeItems.map((item) => ({
-                name: item.name,
-                description: item.description,
-                quantity: Number(item.quantity),
-                unit: item.unit,
-                unitPrice: Number(item.unitPrice),
-                vatRate: Number(item.vatRate),
-                discount: Number(item.discount),
-                totalNet: Number(item.totalNet),
-                totalVat: Number(item.totalVat),
-                totalGross: Number(item.totalGross),
-            })),
+            ...mapInvoiceData(offer),
         };
     }
 
@@ -222,62 +215,37 @@ export class KsefBridgeService {
         issueDate: string,
         dueDate: string
     ) {
-        const offer = await prisma.offer.findFirst({
-            where: { id: offerId, userId, status: 'ACCEPTED' },
-            include: {
-                client: true,
-                items: {
-                    where: { isSelected: true },
-                    orderBy: { position: 'asc' },
-                },
-                user: {
-                    select: { companyInfo: true },
-                },
-            },
-        });
+        const offer = await this.findAcceptedOffer(offerId, userId);
 
-        if (!offer) throw new Error('OFFER_NOT_FOUND');
-        if (offer.invoiceSentAt) throw new Error('ALREADY_SENT');
-        if (!offer.user.companyInfo?.nip) throw new Error('SELLER_NIP_MISSING');
-        if (!offer.client) throw new Error('BUYER_CLIENT_REQUIRED');
-        if (!offer.client.nip) throw new Error('BUYER_NIP_MISSING');
-        if (offer.items.length === 0) throw new Error('NO_ITEMS');
+        if (!offer) throw offerNotFound();
+        if (offer.invoiceSentAt) {
+            throw new DomainError('ALREADY_SENT', 'Faktura została już przesłana do KSeF Master', 409);
+        }
+        if (!offer.user.companyInfo?.nip) {
+            throw new DomainError('SELLER_NIP_MISSING', 'Brak NIP sprzedawcy - uzupełnij dane firmy w ustawieniach', 400);
+        }
+        if (!offer.client) {
+            throw new DomainError('BUYER_CLIENT_REQUIRED', 'Oferta nie ma przypisanego klienta', 400);
+        }
+        if (!offer.client.nip) {
+            throw new DomainError('BUYER_NIP_MISSING', 'Brak NIP nabywcy - uzupełnij dane klienta', 400);
+        }
+        if (offer.items.length === 0) {
+            throw new DomainError('NO_ITEMS', 'Oferta nie zawiera zaznaczonych pozycji', 400);
+        }
 
         const { masterUrl: ksefMasterUrl, masterApiKey: apiKey } = config.ksef;
 
-        if (!ksefMasterUrl || !apiKey) throw new Error('KSEF_NOT_CONFIGURED');
+        if (!ksefMasterUrl || !apiKey) {
+            throw new DomainError('KSEF_NOT_CONFIGURED', 'Integracja KSeF Master nie jest skonfigurowana', 400);
+        }
 
         const payload = {
             smartQuoteId: offer.id,
             offerNumber: offer.number,
             issueDate,
             dueDate,
-            seller: {
-                name: offer.user.companyInfo.name || '',
-                nip: offer.user.companyInfo.nip,
-                address: offer.user.companyInfo.address || '',
-                city: offer.user.companyInfo.city || '',
-                postalCode: offer.user.companyInfo.postalCode || '',
-            },
-            buyer: {
-                name: offer.client.name,
-                nip: offer.client.nip,
-                address: offer.client.address || '',
-                city: offer.client.city || '',
-                postalCode: offer.client.postalCode || '',
-            },
-            items: offer.items.map((item) => ({
-                name: item.name,
-                description: item.description,
-                quantity: Number(item.quantity),
-                unit: item.unit,
-                unitPrice: Number(item.unitPrice),
-                vatRate: Number(item.vatRate),
-                discount: Number(item.discount),
-                totalNet: Number(item.totalNet),
-                totalVat: Number(item.totalVat),
-                totalGross: Number(item.totalGross),
-            })),
+            ...mapInvoiceData(offer),
             totalNet: Number(offer.totalNet),
             totalVat: Number(offer.totalVat),
             totalGross: Number(offer.totalGross),
@@ -292,6 +260,12 @@ export class KsefBridgeService {
                 'X-API-Key': apiKey,
             },
             body: JSON.stringify(payload),
+        }).catch((err: unknown) => {
+            throw new ExternalServiceError(
+                'KSEF',
+                'Nie udało się przesłać faktury do KSeF Master',
+                err instanceof Error ? err.message : String(err),
+            );
         });
 
         let parsed: KsefMasterResponse | null = null;
@@ -330,6 +304,13 @@ export class KsefBridgeService {
         return { success: true, draftId: parsed?.draftId };
     }
 
+    private findAcceptedOffer(offerId: string, userId: string) {
+        return prisma.offer.findFirst({
+            where: { id: offerId, userId, status: 'ACCEPTED' },
+            include: ksefOfferInclude,
+        });
+    }
+
     // Fix #12 – log errors instead of silently swallowing them.
     private async lookupExistingDraftId(
         smartQuoteId: string,
@@ -363,7 +344,7 @@ export class KsefBridgeService {
             select: { id: true, invoiceSentAt: true },
         });
 
-        if (!offer) throw new Error('OFFER_NOT_FOUND');
+        if (!offer) throw new DomainError('NOT_FOUND', 'Oferta nie znaleziona', 404);
 
         if (action === 'rejected') {
             await prisma.offer.update({

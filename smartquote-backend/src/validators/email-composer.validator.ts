@@ -59,15 +59,3 @@ export const updateTemplateSchema = z.object({
         body: z.string().min(1).optional(),
     }),
 });
-
-export const getEmailLogsSchema = z.object({
-    query: z.object({
-        page: z.string().optional().transform(v => v ? parseInt(v) : 1),
-        limit: z.string().optional().transform(v => v ? Math.min(parseInt(v), 50) : 20),
-        status: z.enum(['SENT', 'FAILED', 'DRAFT']).optional(),
-        clientId: z.string().optional(),
-        offerId: z.string().optional(),
-        contractId: z.string().optional(),
-        search: z.string().optional(),
-    }),
-});

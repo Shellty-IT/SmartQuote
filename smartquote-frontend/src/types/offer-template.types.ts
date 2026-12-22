@@ -1,7 +1,5 @@
 // src/types/offer-template.types.ts
 
-import type { PaginationParams } from './api.types';
-
 export interface OfferTemplateItem {
     id: string;
     templateId: string;
@@ -60,9 +58,4 @@ export interface CreateOfferTemplateInput {
 
 export interface UpdateOfferTemplateInput extends Partial<Omit<CreateOfferTemplateInput, 'items'>> {
     items?: CreateOfferTemplateItemInput[];
-}
-
-export interface OfferTemplateFilters extends PaginationParams {
-    search?: string;
-    category?: string;
 }

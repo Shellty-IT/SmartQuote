@@ -7,7 +7,7 @@ export const searchSchema = z.object({
         limit: z
             .string()
             .regex(/^[1-9]\d*$/)
-            .refine((value) => Number(value) <= 100, 'Limit nie moĹĽe przekraczaÄ‡ 100')
+            .refine((value) => Number(value) <= 100, 'Limit nie może przekraczać 100')
             .optional()
             .default('10'),
     }),

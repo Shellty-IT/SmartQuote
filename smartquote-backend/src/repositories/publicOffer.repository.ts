@@ -2,6 +2,11 @@
 import prisma from '../lib/prisma';
 import { Prisma } from '@prisma/client';
 
+const undecidedOffer = (id: string) => ({
+    id,
+    status: { notIn: ['ACCEPTED', 'REJECTED'] },
+}) satisfies Prisma.OfferWhereInput;
+
 const offerPublicIncludeFull = {
     items: { orderBy: { position: 'asc' } },
     client: {
@@ -56,11 +61,6 @@ const offerPublicIncludeFull = {
     },
 } satisfies Prisma.OfferInclude;
 
-const offerPublicIncludeForView = {
-    client: { select: { name: true } },
-    lead: { select: { name: true } },
-} satisfies Prisma.OfferInclude;
-
 const offerPublicIncludeForAccept = {
     items: { orderBy: { position: 'asc' as const } },
     client: { select: { id: true, name: true, company: true, email: true } },
@@ -79,12 +79,6 @@ const offerPublicIncludeForReject = {
     client: { select: { id: true, name: true, company: true } },
     lead: { select: { id: true, name: true, company: true } },
     user: { select: { id: true, email: true, name: true } },
-} satisfies Prisma.OfferInclude;
-
-const offerPublicIncludeForComment = {
-    client: { select: { name: true } },
-    lead: { select: { name: true } },
-    user: { select: { email: true } },
 } satisfies Prisma.OfferInclude;
 
 export const publicOfferRepository = {
@@ -151,17 +145,14 @@ export const publicOfferRepository = {
 
     async registerViewTransaction(
         offerId: string,
-        isFirstView: boolean,
         ipAddress: string | null,
         userAgent: string | null,
-    ) {
-        const statusUpdate: Prisma.OfferUpdateInput = {
-            viewCount: { increment: 1 },
-            lastViewedAt: new Date(),
-            ...(isFirstView ? { status: 'VIEWED' } : {}),
-        };
-
-        return prisma.$transaction([
+    ): Promise<{ isFirstView: boolean }> {
+        const [firstView] = await prisma.$transaction([
+            prisma.offer.updateMany({
+                where: { id: offerId, status: 'SENT' },
+                data: { status: 'VIEWED' },
+            }),
             prisma.offerView.create({
                 data: { offerId, ipAddress, userAgent },
             }),
@@ -174,9 +165,10 @@ export const publicOfferRepository = {
             }),
             prisma.offer.update({
                 where: { id: offerId },
-                data: statusUpdate,
+                data: { viewCount: { increment: 1 }, lastViewedAt: new Date() },
             }),
         ]);
+        return { isFirstView: firstView.count > 0 };
     },
 
     async acceptOfferTransaction(
@@ -197,42 +189,43 @@ export const publicOfferRepository = {
             totalGross: number;
             currency: string;
         } | null,
-    ) {
-        const ops: Prisma.PrismaPromise<unknown>[] = [
-            prisma.offer.update({
-                where: { id: offerId },
+    ): Promise<boolean> {
+        return prisma.$transaction(async (tx) => {
+            const { count } = await tx.offer.updateMany({
+                where: undecidedOffer(offerId),
                 data: {
                     status: 'ACCEPTED',
                     acceptedAt,
                     clientSelectedData,
                 },
-            }),
-            prisma.offerInteraction.create({
+            });
+            if (count === 0) return false;
+
+            await tx.offerInteraction.create({
                 data: { offerId, type: 'ACCEPT', details: interactionDetails },
-            }),
-        ];
-
-        if (auditLog) {
-            ops.push(
-                prisma.offerAcceptanceLog.create({
+            });
+            if (auditLog) {
+                await tx.offerAcceptanceLog.create({
                     data: { offerId, ...auditLog },
-                }),
-            );
-        }
-
-        return prisma.$transaction(ops);
+                });
+            }
+            return true;
+        });
     },
 
-    rejectOfferTransaction(offerId: string, reason: string | null) {
-        return prisma.$transaction([
-            prisma.offer.update({
-                where: { id: offerId },
+    rejectOfferTransaction(offerId: string, reason: string | null): Promise<boolean> {
+        return prisma.$transaction(async (tx) => {
+            const { count } = await tx.offer.updateMany({
+                where: undecidedOffer(offerId),
                 data: { status: 'REJECTED', rejectedAt: new Date() },
-            }),
-            prisma.offerInteraction.create({
+            });
+            if (count === 0) return false;
+
+            await tx.offerInteraction.create({
                 data: { offerId, type: 'REJECT', details: { reason } },
-            }),
-        ]);
+            });
+            return true;
+        });
     },
 
     async addCommentTransaction(offerId: string, content: string) {

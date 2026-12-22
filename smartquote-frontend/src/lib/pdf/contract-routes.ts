@@ -1,8 +1,9 @@
-import { buildContractShortHtmlFromSaved } from './contract-short-html'
-import { buildContractServicesHtmlFromSaved } from './contract-services-html'
-import { buildContractDedicatedHtmlFromSaved } from './contract-dedicated-html'
-import { buildContractSlaHtmlFromSaved } from './contract-sla-html'
-import { buildContractMobileHtmlFromSaved } from './contract-mobile-html'
+import { mergeContractBlocks, type ContractBlocks, type ContractBlockTemplate } from './contract-block-registry'
+import { buildContractShortHtml } from './contract-short-html'
+import { buildContractServicesHtml } from './contract-services-html'
+import { buildContractDedicatedHtml } from './contract-dedicated-html'
+import { buildContractSlaHtml } from './contract-sla-html'
+import { buildContractMobileHtml } from './contract-mobile-html'
 import { addDocumentActionLinks, publicDocumentUrl } from './document-action-links'
 import { applyPdfPreviewMode } from './print-preview'
 import { documentTemplateMismatch } from './template-guard'
@@ -17,19 +18,14 @@ import {
     jsonError,
 } from './route-helpers'
 
-export type ContractTemplateType = 'short' | 'services' | 'dedicated' | 'sla' | 'mobile'
-
-interface ContractTemplate {
-    buildFromSaved: (savedBlocks: unknown, options: { editorMode?: boolean }) => string
-    fileLabel: string
-}
-
-const CONTRACT_TEMPLATES: Record<ContractTemplateType, ContractTemplate> = {
-    short: { buildFromSaved: buildContractShortHtmlFromSaved, fileLabel: 'krotka' },
-    services: { buildFromSaved: buildContractServicesHtmlFromSaved, fileLabel: 'sklep' },
-    dedicated: { buildFromSaved: buildContractDedicatedHtmlFromSaved, fileLabel: 'system_dedykowany' },
-    sla: { buildFromSaved: buildContractSlaHtmlFromSaved, fileLabel: 'opieka_it' },
-    mobile: { buildFromSaved: buildContractMobileHtmlFromSaved, fileLabel: 'aplikacja_mobilna' },
+const CONTRACT_TEMPLATES: {
+    [K in ContractBlockTemplate]: { build: (blocks: ContractBlocks[K]) => string; fileLabel: string }
+} = {
+    short: { build: buildContractShortHtml, fileLabel: 'krotka' },
+    services: { build: buildContractServicesHtml, fileLabel: 'sklep' },
+    dedicated: { build: buildContractDedicatedHtml, fileLabel: 'system_dedykowany' },
+    sla: { build: buildContractSlaHtml, fileLabel: 'opieka_it' },
+    mobile: { build: buildContractMobileHtml, fileLabel: 'aplikacja_mobilna' },
 }
 
 interface StoredContract {
@@ -43,11 +39,11 @@ interface RouteContext<Params> {
     params: Promise<Params>
 }
 
-function renderContractHtml(type: ContractTemplateType, contract: StoredContract): string {
-    return CONTRACT_TEMPLATES[type].buildFromSaved(contract.blocks, { editorMode: false })
+function renderContractHtml<K extends ContractBlockTemplate>(type: K, contract: StoredContract): string {
+    return CONTRACT_TEMPLATES[type].build(mergeContractBlocks[type](contract.blocks))
 }
 
-function contractPdfFilename(type: ContractTemplateType, number: string): string {
+function contractPdfFilename(type: ContractBlockTemplate, number: string): string {
     return `Umowa_${number.replace(/\//g, '-')}_${CONTRACT_TEMPLATES[type].fileLabel}.pdf`
 }
 
@@ -72,7 +68,7 @@ async function fetchPublicContract(token: string): Promise<StoredContract | Resp
     return data.contract ?? jsonError('Contract not found', 404)
 }
 
-export function createContractPdfRoute(type: ContractTemplateType) {
+export function createContractPdfRoute(type: ContractBlockTemplate) {
     return async (_req: Request, { params }: RouteContext<{ id: string }>): Promise<Response> => {
         const { id } = await params
         const contract = await fetchOwnContract(id)
@@ -93,7 +89,7 @@ export function createContractPdfRoute(type: ContractTemplateType) {
     }
 }
 
-export function createContractPreviewRoute(type: ContractTemplateType) {
+export function createContractPreviewRoute(type: ContractBlockTemplate) {
     return async (_req: Request, { params }: RouteContext<{ id: string }>): Promise<Response> => {
         const { id } = await params
         const contract = await fetchOwnContract(id)
@@ -106,7 +102,7 @@ export function createContractPreviewRoute(type: ContractTemplateType) {
     }
 }
 
-export function createPublicContractPdfRoute(type: ContractTemplateType) {
+export function createPublicContractPdfRoute(type: ContractBlockTemplate) {
     return async (_req: Request, { params }: RouteContext<{ token: string }>): Promise<Response> => {
         const { token } = await params
         const contract = await fetchPublicContract(token)
@@ -124,7 +120,7 @@ export function createPublicContractPdfRoute(type: ContractTemplateType) {
     }
 }
 
-export function createPublicContractPreviewRoute(type: ContractTemplateType) {
+export function createPublicContractPreviewRoute(type: ContractBlockTemplate) {
     return async (_req: Request, { params }: RouteContext<{ token: string }>): Promise<Response> => {
         const { token } = await params
         const contract = await fetchPublicContract(token)

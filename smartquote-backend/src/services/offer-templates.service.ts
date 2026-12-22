@@ -3,7 +3,7 @@
 import { Prisma } from '@prisma/client';
 import prisma from '../lib/prisma';
 
-export interface OfferTemplateItemInput {
+interface OfferTemplateItemInput {
     name: string;
     description?: string | null;
     quantity: number;
@@ -15,7 +15,7 @@ export interface OfferTemplateItemInput {
     variantName?: string | null;
 }
 
-export interface CreateOfferTemplateInput {
+interface CreateOfferTemplateInput {
     name: string;
     description?: string | null;
     category?: string | null;
@@ -25,7 +25,7 @@ export interface CreateOfferTemplateInput {
     items: OfferTemplateItemInput[];
 }
 
-export interface UpdateOfferTemplateInput {
+interface UpdateOfferTemplateInput {
     name?: string;
     description?: string | null;
     category?: string | null;
@@ -35,11 +35,30 @@ export interface UpdateOfferTemplateInput {
     items?: OfferTemplateItemInput[];
 }
 
-export interface GetOfferTemplatesParams {
+interface GetOfferTemplatesParams {
     page?: number;
     limit?: number;
     search?: string;
     category?: string;
+}
+
+const withItems = {
+    items: { orderBy: { position: 'asc' } },
+} satisfies Prisma.OfferTemplateInclude;
+
+function toTemplateItems(items: OfferTemplateItemInput[]) {
+    return items.map((item, index) => ({
+        name: item.name,
+        description: item.description,
+        quantity: item.quantity,
+        unit: item.unit ?? 'szt.',
+        unitPrice: item.unitPrice,
+        vatRate: item.vatRate ?? 23,
+        discount: item.discount ?? 0,
+        isOptional: item.isOptional ?? false,
+        variantName: item.variantName,
+        position: index,
+    }));
 }
 
 export class OfferTemplatesService {
@@ -54,32 +73,17 @@ export class OfferTemplatesService {
                 defaultTerms: data.defaultTerms,
                 defaultNotes: data.defaultNotes,
                 items: {
-                    create: data.items.map((item, index) => ({
-                        name: item.name,
-                        description: item.description,
-                        quantity: item.quantity,
-                        unit: item.unit ?? 'szt.',
-                        unitPrice: item.unitPrice,
-                        vatRate: item.vatRate ?? 23,
-                        discount: item.discount ?? 0,
-                        isOptional: item.isOptional ?? false,
-                        variantName: item.variantName,
-                        position: index,
-                    })),
+                    create: toTemplateItems(data.items),
                 },
             },
-            include: {
-                items: { orderBy: { position: 'asc' } },
-            },
+            include: withItems,
         });
     }
 
     async findById(id: string, userId: string) {
         return prisma.offerTemplate.findFirst({
             where: { id, userId },
-            include: {
-                items: { orderBy: { position: 'asc' } },
-            },
+            include: withItems,
         });
     }
 
@@ -109,7 +113,7 @@ export class OfferTemplatesService {
                 skip,
                 take: limit,
                 include: {
-                    items: { orderBy: { position: 'asc' } },
+                    ...withItems,
                     _count: { select: { items: true } },
                 },
             }),
@@ -148,7 +152,8 @@ export class OfferTemplatesService {
             defaultNotes: data.defaultNotes,
         };
 
-        if (data.items && data.items.length > 0) {
+        const { items } = data;
+        if (items && items.length > 0) {
             return prisma.$transaction(async (tx) => {
                 await tx.offerTemplateItem.deleteMany({ where: { templateId: id } });
 
@@ -157,23 +162,10 @@ export class OfferTemplatesService {
                     data: {
                         ...updateData,
                         items: {
-                            create: data.items!.map((item, index) => ({
-                                name: item.name,
-                                description: item.description,
-                                quantity: item.quantity,
-                                unit: item.unit ?? 'szt.',
-                                unitPrice: item.unitPrice,
-                                vatRate: item.vatRate ?? 23,
-                                discount: item.discount ?? 0,
-                                isOptional: item.isOptional ?? false,
-                                variantName: item.variantName,
-                                position: index,
-                            })),
+                            create: toTemplateItems(items),
                         },
                     },
-                    include: {
-                        items: { orderBy: { position: 'asc' } },
-                    },
+                    include: withItems,
                 });
             });
         }
@@ -181,9 +173,7 @@ export class OfferTemplatesService {
         return prisma.offerTemplate.update({
             where: { id },
             data: updateData,
-            include: {
-                items: { orderBy: { position: 'asc' } },
-            },
+            include: withItems,
         });
     }
 

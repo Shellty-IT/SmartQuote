@@ -1,5 +1,6 @@
 // src/types/contract.types.ts
 
+import type { ContractBlockTemplate } from '@/lib/pdf/contract-block-registry';
 import type { Client } from './client.types';
 import type { Offer } from './offer.types';
 
@@ -56,7 +57,7 @@ export interface Contract {
     paymentTerms: string | null;
     paymentDays: number;
     notes: string | null;
-    templateType: 'classic' | 'short' | 'services' | 'dedicated' | 'sla' | 'mobile';
+    templateType: 'classic' | ContractBlockTemplate;
     blocks: unknown | null;
     publicToken: string | null;
     sentAt: string | null;
@@ -88,7 +89,7 @@ export interface CreateContractInput {
     paymentTerms?: string;
     paymentDays?: number;
     notes?: string;
-    templateType?: 'classic' | 'short' | 'services' | 'dedicated' | 'sla' | 'mobile';
+    templateType?: 'classic' | ContractBlockTemplate;
     blocks?: unknown;
     items: {
         name: string;

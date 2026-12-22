@@ -38,11 +38,7 @@ export default function OfferDetailPage({ params }: PageProps) {
         setDeleteModal,
         isDeleting,
         isDownloadingPDF,
-        isPreviewingPDF,
-        pdfPreviewOpen,
-        pdfPreviewUrl,
-        pdfPreviewError,
-        pdfPreviewFrameType,
+        pdfPreview,
         publishDialogOpen,
         setPublishDialogOpen,
         newComment,
@@ -74,7 +70,6 @@ export default function OfferDetailPage({ params }: PageProps) {
         handleDelete,
         handleDuplicate,
         handlePreviewPDF,
-        handleClosePdfPreview,
         handleDownloadPDF,
         handlePublished,
         handleAddSellerComment,
@@ -131,7 +126,7 @@ export default function OfferDetailPage({ params }: PageProps) {
                     variantData={variantData}
                     isExpired={isExpired}
                     isDownloadingPDF={isDownloadingPDF}
-                    isPreviewingPDF={isPreviewingPDF}
+                    isPreviewingPDF={pdfPreview.isLoading}
                     onPreviewPDF={handlePreviewPDF}
                     onDownloadPDF={handleDownloadPDF}
                     onPublishClick={() => setPublishDialogOpen(true)}
@@ -212,11 +207,10 @@ export default function OfferDetailPage({ params }: PageProps) {
             />
 
             <PdfPreviewModal
-                isOpen={pdfPreviewOpen}
-                onClose={handleClosePdfPreview}
-                pdfUrl={pdfPreviewUrl}
-                error={pdfPreviewError}
-                frameType={pdfPreviewFrameType}
+                isOpen={pdfPreview.isOpen}
+                onClose={pdfPreview.close}
+                pdfUrl={pdfPreview.url}
+                error={pdfPreview.error}
                 title={tr.pdfPreview.title.replace('{number}', offer.number)}
                 frameTitle={tr.pdfPreview.frameTitle}
                 openInNewTabLabel={tr.pdfPreview.openInNewTab}

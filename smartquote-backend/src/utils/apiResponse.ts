@@ -1,6 +1,7 @@
 // src/utils/apiResponse.ts
 
 import { Response } from 'express';
+import { pdfContentDisposition } from '../services/pdf/helpers';
 
 export interface ApiMeta {
     page?: number;
@@ -23,8 +24,6 @@ export interface ApiErrorResponse {
         details?: unknown;
     };
 }
-
-export type ApiResponse<T> = ApiSuccessResponse<T> | ApiErrorResponse;
 
 export function successResponse<T>(
     res: Response,
@@ -53,6 +52,15 @@ export function errorResponse(
         },
     };
     return res.status(statusCode).json(body);
+}
+
+export function pdfResponse(res: Response, buffer: Buffer, filename: string): Response {
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', pdfContentDisposition(filename));
+    res.setHeader('Content-Length', buffer.length);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return res.send(buffer);
 }
 
 export function paginatedResponse<T>(

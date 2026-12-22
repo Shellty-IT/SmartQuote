@@ -127,13 +127,5 @@ export interface PDFContract {
     client: PDFClient;
     items: PDFContractItem[];
     user: PDFUser;
-    signatureLog?: PDFSignatureLog;
-}
-
-export interface VariantGroup {
-    name: string | null;
-    items: PDFOfferItem[];
-    totalNet: Decimal;
-    totalVat: Decimal;
-    totalGross: Decimal;
+    signatureLog?: PDFSignatureLog | null;
 }

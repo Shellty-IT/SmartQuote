@@ -4,71 +4,59 @@ import { OfferStatus, Prisma } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/library';
 import { config } from '../config';
 import { createModuleLogger } from '../lib/logger';
-import { offersRepository, OfferItemData, UpdateOfferData } from '../repositories/offers.repository';
+import { offersRepository, CreateOfferData, OfferItemData, UpdateOfferData } from '../repositories/offers.repository';
+import { clientsRepository } from '../repositories/clients.repository';
+import { leadsRepository } from '../repositories/leads.repository';
 import { CreateOfferInput, UpdateOfferInput, OfferItemInput } from '../types';
-import { generateOfferNumber } from '../utils/offerNumber';
+import { generateOfferNumber } from '../utils/documentNumber';
+import { retryOnUniqueViolation } from '../utils/prismaErrors';
 import { emailService } from './email';
 import { getUserEmailConfig } from './settings.service';
 import { buildItemWithTotals, calculateOfferTotals, ItemWithTotals } from './shared/offer-calculations';
 import { triggerPostMortem } from './shared/postmortem.utils';
 import { NotFoundError, ValidationError, ExternalServiceError } from '../errors/domain.errors';
-import { mapToPDFUser, mapToPDFClient } from './pdf/data-mapper';
+import { mapToPDFOffer } from './pdf/data-mapper';
 import { safePdfFilename } from './pdf/helpers';
 import { pdfService } from './pdf';
-import { syncTotalsFromBlocks } from '../utils/syncTotalsFromBlocks';
+import { BlockTotals, syncTotalsFromBlocks } from '../utils/syncTotalsFromBlocks';
 import { sanitizeRichText } from '../utils/sanitizeHtml';
-import prisma from '../lib/prisma';
 
 const logger = createModuleLogger('offers-service');
-const frontendUrl = config.frontendUrl.replace(/\/$/, '');
-
-function mapItemToData(item: ItemWithTotals): OfferItemData {
-    return {
-        name: item.name,
-        description: item.description,
-        quantity: item.quantity,
-        unit: item.unit,
-        unitPrice: item.unitPrice,
-        vatRate: item.vatRate,
-        discount: item.discount,
-        totalNet: item.totalNet,
-        totalVat: item.totalVat,
-        totalGross: item.totalGross,
-        position: item.position,
-        isOptional: item.isOptional,
-        isSelected: item.isSelected,
-        minQuantity: item.minQuantity,
-        maxQuantity: item.maxQuantity,
-        variantName: item.variantName,
-    };
-}
 
 function buildItemsWithTotals(items: OfferItemInput[]): ItemWithTotals[] {
     return items.map((item, index) => buildItemWithTotals(item, index));
 }
 
-function syncSinglePlaceholderItem(
-    item: ItemWithTotals,
-    totals: { totalNet: number; totalVat: number; totalGross: number },
-): ItemWithTotals {
+function splitTotalNet(item: Pick<OfferItemData, 'quantity' | 'discount'>, totalNet: number) {
     const quantity = Number(item.quantity) || 1;
     const discount = Number(item.discount) || 0;
     const divisor = quantity * (1 - discount / 100);
-    const unitPrice = divisor > 0 ? totals.totalNet / divisor : totals.totalNet;
+    return { quantity, discount, unitPrice: divisor > 0 ? totalNet / divisor : totalNet };
+}
 
-    return buildItemsWithTotals([{
+function syncSinglePlaceholderItem(
+    item: Omit<OfferItemData, 'unitPrice' | 'vatRate' | 'totalNet' | 'totalVat' | 'totalGross' | 'position'>,
+    totals: BlockTotals,
+): ItemWithTotals {
+    return buildItemWithTotals({
         name: item.name,
         description: item.description ?? undefined,
-        quantity,
         unit: item.unit,
-        unitPrice,
+        ...splitTotalNet(item, totals.totalNet),
         vatRate: 23,
-        discount,
         isOptional: item.isOptional,
         minQuantity: item.minQuantity ?? undefined,
         maxQuantity: item.maxQuantity ?? undefined,
         variantName: item.variantName ?? undefined,
-    }])[0];
+    }, 0);
+}
+
+function toBlocksValue(blocks: unknown): NonNullable<UpdateOfferData['blocks']> {
+    return blocks != null ? (blocks as Prisma.InputJsonValue) : Prisma.JsonNull;
+}
+
+function offerPublicUrl(publicToken: string): string {
+    return `${config.frontendUrl}/offer/view/${publicToken}`;
 }
 
 type OfferWithBlockTotals = {
@@ -109,10 +97,7 @@ function normalizeOfferFromBlockTotals<T extends OfferWithBlockTotals>(offer: T)
     if (offer.items?.length !== 1) return normalized;
 
     const item = offer.items[0];
-    const quantity = Number(item.quantity) || 1;
-    const discount = Number(item.discount) || 0;
-    const divisor = quantity * (1 - discount / 100);
-    const unitPrice = divisor > 0 ? totals.totalNet / divisor : totals.totalNet;
+    const { unitPrice } = splitTotalNet(item, totals.totalNet);
 
     return {
         ...normalized,
@@ -127,36 +112,12 @@ function normalizeOfferFromBlockTotals<T extends OfferWithBlockTotals>(offer: T)
     };
 }
 
-function getStatusTimestampKey(status: string): keyof UpdateOfferData | null {
-    const map: Partial<Record<string, keyof UpdateOfferData>> = {
-        SENT: 'sentAt',
-        VIEWED: 'viewedAt',
-        ACCEPTED: 'acceptedAt',
-        REJECTED: 'rejectedAt',
-    };
-    return map[status] ?? null;
-}
-
-function mapLeadToClientRaw(lead: {
-    id: string;
-    name: string;
-    email: string | null;
-    phone: string | null;
-    company: string | null;
-}) {
-    return {
-        id: lead.id,
-        type: 'PERSON',
-        name: lead.name,
-        email: lead.email,
-        phone: lead.phone,
-        company: lead.company,
-        nip: null,
-        address: null,
-        city: null,
-        postalCode: null,
-    };
-}
+const STATUS_TIMESTAMP_KEY: Partial<Record<string, 'sentAt' | 'viewedAt' | 'acceptedAt' | 'rejectedAt'>> = {
+    SENT: 'sentAt',
+    VIEWED: 'viewedAt',
+    ACCEPTED: 'acceptedAt',
+    REJECTED: 'rejectedAt',
+};
 
 export class OffersService {
     async create(userId: string, data: CreateOfferInput) {
@@ -164,14 +125,12 @@ export class OffersService {
             throw new ValidationError('Należy wskazać klienta albo leada');
         }
 
-        if (data.clientId) {
-            const client = await prisma.client.findFirst({ where: { id: data.clientId, userId }, select: { id: true } });
-            if (!client) throw new NotFoundError('Klient');
+        if (data.clientId && !(await clientsRepository.existsForUser(data.clientId, userId))) {
+            throw new NotFoundError('Klient');
         }
 
-        if (data.leadId) {
-            const lead = await prisma.lead.findFirst({ where: { id: data.leadId, userId }, select: { id: true } });
-            if (!lead) throw new NotFoundError('Lead');
+        if (data.leadId && !(await leadsRepository.findById(data.leadId, userId))) {
+            throw new NotFoundError('Lead');
         }
 
         let itemsWithTotals = buildItemsWithTotals(data.items);
@@ -197,46 +156,30 @@ export class OffersService {
             }
         }
 
-        // Retry up to 5 times to handle rare concurrent-request collisions
-        for (let attempt = 0; attempt < 5; attempt++) {
-            const number = await generateOfferNumber(userId);
-            logger.info({ userId, offerNumber: number, attempt }, 'Creating offer');
+        return this.createWithNumber({
+            title: data.title,
+            description: sanitizeRichText(data.description),
+            validUntil: data.validUntil ? new Date(data.validUntil) : null,
+            notes: data.notes,
+            terms: sanitizeRichText(data.terms),
+            paymentDays: data.paymentDays ?? 14,
+            requireAuditTrail: data.requireAuditTrail ?? false,
+            ...offerTotals,
+            userId,
+            clientId: data.clientId ?? null,
+            leadId: data.leadId ?? null,
+            items: itemsWithTotals,
+            templateType: data.templateType ?? 'classic',
+            blocks: toBlocksValue(data.blocks),
+        });
+    }
 
-            try {
-                return await offersRepository.create({
-                    number,
-                    title: data.title,
-                    description: sanitizeRichText(data.description),
-                    validUntil: data.validUntil ? new Date(data.validUntil) : null,
-                    notes: data.notes,
-                    terms: sanitizeRichText(data.terms),
-                    paymentDays: data.paymentDays ?? 14,
-                    requireAuditTrail: data.requireAuditTrail ?? false,
-                    totalNet: offerTotals.totalNet,
-                    totalVat: offerTotals.totalVat,
-                    totalGross: offerTotals.totalGross,
-                    userId,
-                    clientId: data.clientId ?? null,
-                    leadId: data.leadId ?? null,
-                    items: itemsWithTotals.map(mapItemToData),
-                    templateType: data.templateType ?? 'classic',
-                    blocks: data.blocks != null
-                        ? (data.blocks as Prisma.InputJsonValue)
-                        : Prisma.JsonNull,
-                });
-            } catch (err) {
-                const isUniqueViolation =
-                    err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
-                if (isUniqueViolation && attempt < 4) {
-                    logger.warn({ userId, attempt, number }, 'Offer number collision, retrying');
-                    continue;
-                }
-                throw err;
-            }
-        }
-
-        // Unreachable — satisfies TypeScript
-        throw new Error('Failed to generate unique offer number');
+    private createWithNumber(data: Omit<CreateOfferData, 'number'>) {
+        return retryOnUniqueViolation(async () => {
+            const number = await generateOfferNumber(data.userId);
+            logger.info({ userId: data.userId, offerNumber: number }, 'Creating offer');
+            return offersRepository.create({ ...data, number });
+        });
     }
 
     async findById(id: string, userId: string) {
@@ -259,10 +202,6 @@ export class OffersService {
 
         const previousStatus = existing.status;
 
-        // Set below when a block priceOverride syncs onto the offer's single
-        // placeholder item too (see the blocks-handling block further down).
-        let syncedItems: ItemWithTotals[] | undefined;
-
         const updateData: UpdateOfferData = {
             title: data.title,
             description: sanitizeRichText(data.description),
@@ -281,90 +220,46 @@ export class OffersService {
         }
 
         if (data.blocks !== undefined) {
-            updateData.blocks = data.blocks != null
-                ? (data.blocks as Prisma.InputJsonValue)
-                : Prisma.JsonNull;
+            updateData.blocks = toBlocksValue(data.blocks);
+        }
 
+        let items: ItemWithTotals[] | undefined;
+        if (data.items && data.items.length > 0) {
+            items = buildItemsWithTotals(data.items);
+            Object.assign(updateData, calculateOfferTotals(items));
+        } else if (data.blocks != null) {
             // When a block template has a priceOverride, sync it to the offer totals
             // so all views (list, details, PDF) show the same price. The block key
             // holding the override differs per template, hence existing.templateType.
             // Document-template offers never populate `items` (no items step in their
             // wizard), so the frontend sends `items: []` on every block-only save —
             // an empty array is truthy, so this must check length, not just presence.
-            if (data.blocks != null && (!data.items || data.items.length === 0)) {
-                const totals = syncTotalsFromBlocks(
-                    data.blocks as Record<string, unknown>,
-                    existing.templateType,
-                );
-                if (totals) {
-                    updateData.totalGross = totals.totalGross;
-                    updateData.totalNet = totals.totalNet;
-                    updateData.totalVat = totals.totalVat;
+            const totals = syncTotalsFromBlocks(
+                data.blocks as Record<string, unknown>,
+                existing.templateType,
+            );
+            if (totals) {
+                Object.assign(updateData, totals);
 
-                    // Doc-template offers carry a single placeholder item mirroring
-                    // the headline price. Without this, the items table shows a
-                    // stale price (usually 0) while the totals just below it
-                    // already reflect the newly synced value.
-                    if (existing.items.length === 1) {
-                        const placeholder = existing.items[0];
-                        const quantity = Number(placeholder.quantity) || 1;
-                        const discount = Number(placeholder.discount) || 0;
-                        const divisor = quantity * (1 - discount / 100);
-                        const unitPrice = divisor > 0 ? totals.totalNet / divisor : totals.totalNet;
-                        syncedItems = buildItemsWithTotals([{
-                            name: placeholder.name,
-                            description: placeholder.description ?? undefined,
-                            quantity,
-                            unit: placeholder.unit,
-                            unitPrice,
-                            vatRate: 23,
-                            discount,
-                            isOptional: placeholder.isOptional,
-                            minQuantity: placeholder.minQuantity ?? undefined,
-                            maxQuantity: placeholder.maxQuantity ?? undefined,
-                            variantName: placeholder.variantName ?? undefined,
-                        }]);
-                    }
+                // Doc-template offers carry a single placeholder item mirroring
+                // the headline price. Without this, the items table shows a
+                // stale price (usually 0) while the totals just below it
+                // already reflect the newly synced value.
+                if (existing.items.length === 1) {
+                    items = [syncSinglePlaceholderItem(existing.items[0], totals)];
                 }
             }
         }
 
         if (data.status) {
             updateData.status = data.status as OfferStatus;
-            const timestampKey = getStatusTimestampKey(data.status);
-            if (timestampKey) {
-                (updateData as Record<string, unknown>)[timestampKey] = new Date();
-            }
+            const timestampKey = STATUS_TIMESTAMP_KEY[data.status];
+            if (timestampKey) updateData[timestampKey] = new Date();
         }
 
-        let result;
-
-        if (data.items && data.items.length > 0) {
-            const itemsWithTotals = buildItemsWithTotals(data.items);
-            const offerTotals = calculateOfferTotals(itemsWithTotals);
-
-            result = await offersRepository.updateWithItems(
-                id,
-                userId,
-                {
-                    ...updateData,
-                    totalNet: offerTotals.totalNet,
-                    totalVat: offerTotals.totalVat,
-                    totalGross: offerTotals.totalGross,
-                },
-                itemsWithTotals.map(mapItemToData),
-            );
-        } else if (syncedItems) {
-            result = await offersRepository.updateWithItems(
-                id,
-                userId,
-                updateData,
-                syncedItems.map(mapItemToData),
-            );
-        } else {
-            result = await offersRepository.update(id, userId, updateData);
-        }
-
+        const result = items
+            ? await offersRepository.updateWithItems(id, userId, updateData, items)
+            : await offersRepository.update(id, userId, updateData);
         if (!result) throw new NotFoundError('Oferta');
 
         const isTerminalChange =
@@ -431,12 +326,9 @@ export class OffersService {
         const original = await offersRepository.findForDuplicate(id, userId);
         if (!original) throw new NotFoundError('Oferta');
 
-        const number = await generateOfferNumber(userId);
+        logger.info({ userId, originalId: id }, 'Duplicating offer');
 
-        logger.info({ userId, originalId: id, offerNumber: number }, 'Duplicating offer');
-
-        return offersRepository.create({
-            number,
+        return this.createWithNumber({
             title: `${original.title} (kopia)`,
             description: original.description,
             validUntil: null,
@@ -451,25 +343,8 @@ export class OffersService {
             clientId: original.clientId,
             leadId: original.leadId,
             templateType: original.templateType ?? 'classic',
-            blocks: original.blocks ?? undefined,
-            items: original.items.map((item) => ({
-                name: item.name,
-                description: item.description,
-                quantity: item.quantity,
-                unit: item.unit,
-                unitPrice: item.unitPrice,
-                vatRate: item.vatRate,
-                discount: item.discount,
-                totalNet: item.totalNet,
-                totalVat: item.totalVat,
-                totalGross: item.totalGross,
-                position: item.position,
-                isOptional: item.isOptional,
-                isSelected: true,
-                minQuantity: item.minQuantity,
-                maxQuantity: item.maxQuantity,
-                variantName: item.variantName,
-            })),
+            blocks: toBlocksValue(original.blocks),
+            items: original.items.map((item) => ({ ...item, isSelected: true })),
         });
     }
 
@@ -480,7 +355,7 @@ export class OffersService {
         if (offer.publicToken && offer.isInteractive) {
             return {
                 publicToken: offer.publicToken,
-                publicUrl: `${frontendUrl}/offer/view/${offer.publicToken}`,
+                publicUrl: offerPublicUrl(offer.publicToken),
                 alreadyPublished: true,
             };
         }
@@ -498,8 +373,8 @@ export class OffersService {
         logger.info({ offerId, publicToken }, 'Offer published');
 
         return {
-            publicToken: updated.publicToken,
-            publicUrl: `${frontendUrl}/offer/view/${updated.publicToken}`,
+            publicToken,
+            publicUrl: offerPublicUrl(publicToken),
             alreadyPublished: false,
         };
     }
@@ -525,24 +400,8 @@ export class OffersService {
             throw new ValidationError('Ta oferta musi być generowana w zapisanym szablonie');
         }
 
-        const pdfOffer = {
-            ...offer,
-            user: mapToPDFUser({
-                id: offer.user.id,
-                email: offer.user.email,
-                name: offer.user.name,
-                phone: offer.user.companyInfo?.phone ?? offer.user.phone,
-                companyInfo: offer.user.companyInfo,
-            }),
-            client: mapToPDFClient(offer.client ?? mapLeadToClientRaw(offer.lead!)),
-        };
-
-        const buffer = await pdfService.generateOfferPDF(
-            pdfOffer as Parameters<typeof pdfService.generateOfferPDF>[0],
-        );
-
         return {
-            buffer,
+            buffer: await pdfService.generateOfferPDF(mapToPDFOffer(offer)),
             filename: safePdfFilename(`Oferta_${offer.number}.pdf`),
         };
     }
@@ -554,7 +413,7 @@ export class OffersService {
         const offer = await offersRepository.findByIdForEmail(offerId, userId);
         if (!offer) throw new NotFoundError('Oferta');
 
-        const recipient = offer.client ?? (offer.lead ? mapLeadToClientRaw(offer.lead) : null);
+        const recipient = offer.client ?? offer.lead;
         if (!recipient?.email) {
             throw new ValidationError('Odbiorca nie ma podanego adresu email');
         }
@@ -581,7 +440,7 @@ export class OffersService {
             if (!updated) throw new NotFoundError('Oferta');
         }
 
-        const publicUrl = `${frontendUrl}/offer/view/${publicToken}`;
+        const publicUrl = offerPublicUrl(publicToken);
 
         const sent = await emailService.sendOfferLink(
             recipient.email,
@@ -626,9 +485,7 @@ export class OffersService {
         return {
             ...offer,
             uniqueVisitors: uniqueIps.size,
-            publicUrl: offer.publicToken
-                ? `${frontendUrl}/offer/view/${offer.publicToken}`
-                : null,
+            publicUrl: offer.publicToken ? offerPublicUrl(offer.publicToken) : null,
         };
     }
 

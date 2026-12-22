@@ -1,5 +1,5 @@
 import React from 'react'
-import { Document, Page, View, Text, StyleSheet } from '@react-pdf/renderer'
+import { Page, View, Text, StyleSheet } from '@react-pdf/renderer'
 import { PDFOffer, PDFAcceptanceLog } from '../types'
 import { txt, money, date, dateTime } from '../helpers'
 import './fonts'
@@ -142,14 +142,6 @@ const s = StyleSheet.create({
 
 export function AcceptanceCertPage({ offer, log }: { offer: PDFOffer; log: PDFAcceptanceLog }) {
     return <AcceptanceCertPageContent offer={offer} log={log} />
-}
-
-export function AcceptanceCertDocument({ offer, log }: { offer: PDFOffer; log: PDFAcceptanceLog }) {
-    return (
-        <Document>
-            <AcceptanceCertPage offer={offer} log={log} />
-        </Document>
-    )
 }
 
 function AcceptanceCertPageContent({ offer, log }: { offer: PDFOffer; log: PDFAcceptanceLog }) {

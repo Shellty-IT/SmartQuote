@@ -5,6 +5,15 @@ import { emailService } from '../email';
 import { getUserEmailConfig } from '../settings.service';
 import { triggerPostMortem } from '../shared/postmortem.utils';
 
+interface DecidedOffer {
+    number: string;
+    title: string;
+    currency: string;
+    client: { name: string } | null;
+    lead: { name: string } | null;
+    user: { email: string };
+}
+
 export class PublicOfferNotifier {
     constructor(
         private logger: Logger,
@@ -24,7 +33,7 @@ export class PublicOfferNotifier {
             });
     }
 
-    fireAccepted(userId: string, offerId: string, totalGross: number, offer: any): void {
+    fireAccepted(userId: string, offerId: string, totalGross: number, offer: DecidedOffer): void {
         triggerPostMortem(userId, offerId, 'ACCEPTED', 'public');
         const recipient = offer.client ?? offer.lead ?? { name: 'Odbiorca' };
 
@@ -42,7 +51,7 @@ export class PublicOfferNotifier {
             });
     }
 
-    fireRejected(userId: string, offerId: string, reason: string | undefined, offer: any): void {
+    fireRejected(userId: string, offerId: string, reason: string | undefined, offer: DecidedOffer): void {
         triggerPostMortem(userId, offerId, 'REJECTED', 'public');
         const recipient = offer.client ?? offer.lead ?? { name: 'Odbiorca' };
 
@@ -92,32 +101,21 @@ export class PublicOfferNotifier {
         }
 
         getUserEmailConfig(userId)
-            .then((emailConfig) => {
+            .then(async (emailConfig) => {
                 if (!emailConfig) {
                     this.logger.warn({ userId }, 'Email provider not configured');
                     return;
                 }
 
-                return emailService.sendAcceptanceConfirmation(
+                const { publicToken, ...emailData } = data;
+                const sent = await emailService.sendAcceptanceConfirmation(
                     clientEmail,
-                    {
-                        offerNumber: data.offerNumber,
-                        offerTitle: data.offerTitle,
-                        clientName: data.clientName,
-                        totalGross: data.totalGross,
-                        currency: data.currency,
-                        contentHash: data.contentHash,
-                        acceptedAt: data.acceptedAt,
-                        selectedVariant: data.selectedVariant,
-                        publicUrl: `${this.frontendUrl}/offer/view/${data.publicToken}`,
-                        sellerName: data.sellerName,
-                        companyName: data.companyName,
-                    },
+                    { ...emailData, publicUrl: `${this.frontendUrl}/offer/view/${publicToken}` },
                     emailConfig,
                 );
-            })
-            .then(() => {
-                this.logger.info({ userId, clientEmail, offerNumber: data.offerNumber }, 'Acceptance email sent');
+                if (sent) {
+                    this.logger.info({ userId, offerNumber: data.offerNumber }, 'Acceptance email sent');
+                }
             })
             .catch((err: unknown) => {
                 this.logger.error({ err, userId, clientEmail }, 'Failed to send acceptance email');

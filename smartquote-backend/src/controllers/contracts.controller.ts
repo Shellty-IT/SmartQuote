@@ -1,12 +1,7 @@
 // src/controllers/contracts.controller.ts
 import { Request, Response, NextFunction } from 'express';
 import { contractsService } from '../services/contracts.service';
-import { contractsRepository } from '../repositories/contracts.repository';
-import { pdfService } from '../services/pdf';
-import { successResponse, paginatedResponse } from '../utils/apiResponse';
-import { mapToPDFUser, mapToPDFClient } from '../services/pdf/data-mapper';
-import { pdfContentDisposition } from '../services/pdf/helpers';
-import { NotFoundError, ValidationError } from '../errors/domain.errors';
+import { successResponse, paginatedResponse, pdfResponse } from '../utils/apiResponse';
 import { ContractStatus } from '@prisma/client';
 import { parseQueryInt } from '../utils/queryParsers';
 
@@ -49,7 +44,6 @@ export class ContractsController {
     async getContractById(req: Request, res: Response, next: NextFunction) {
         try {
             const contract = await contractsService.getContractById(req.params.id, req.user!.id);
-            if (!contract) throw new NotFoundError('Umowa');
             return successResponse(res, contract);
         } catch (err) {
             next(err);
@@ -58,41 +52,8 @@ export class ContractsController {
 
     async generateContractPDF(req: Request, res: Response, next: NextFunction) {
         try {
-            const { id } = req.params;
-            const userId = req.user!.id;
-
-            const contract = await contractsRepository.findByIdWithUser(id, userId);
-            if (!contract) throw new NotFoundError('Umowa');
-            if ((contract.templateType ?? 'classic') !== 'classic') {
-                throw new ValidationError('Ta umowa musi być generowana w zapisanym szablonie');
-            }
-
-            const pdfContract = {
-                ...contract,
-                user: mapToPDFUser({
-                    id: contract.user.id,
-                    email: contract.user.email,
-                    name: contract.user.name,
-                    phone: contract.user.companyInfo?.phone ?? contract.user.phone,
-                    companyInfo: contract.user.companyInfo,
-                }),
-                client: mapToPDFClient(contract.client),
-            };
-
-            const pdfBuffer = await pdfService.generateContractPDF(
-                pdfContract as Parameters<typeof pdfService.generateContractPDF>[0],
-            );
-
-            res.setHeader('Content-Type', 'application/pdf');
-            res.setHeader(
-                'Content-Disposition',
-                pdfContentDisposition(`umowa-${contract.number}.pdf`),
-            );
-            res.setHeader('Content-Length', pdfBuffer.length);
-            res.setHeader('Cache-Control', 'private, no-store');
-            res.setHeader('X-Content-Type-Options', 'nosniff');
-
-            return res.send(pdfBuffer);
+            const { buffer, filename } = await contractsService.generatePDF(req.params.id, req.user!.id);
+            return pdfResponse(res, buffer, filename);
         } catch (err) {
             next(err);
         }

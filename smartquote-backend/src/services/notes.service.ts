@@ -8,7 +8,7 @@ const logger = createModuleLogger('NotesService');
 
 export class NotesService {
     async create(userId: string, data: CreateNoteInput) {
-        logger.info('Creating note', { userId });
+        logger.info({ userId }, 'Creating note');
         await notesRepository.validateRelations(userId, data);
         return notesRepository.create(userId, data);
     }

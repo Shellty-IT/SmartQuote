@@ -1,26 +1,40 @@
 // src/services/settings/profile.service.ts
+import { Prisma, UserSettings } from '@prisma/client';
 import prisma from '../../lib/prisma';
 import bcrypt from 'bcryptjs';
 import { authCache } from '../../lib/auth-cache';
 import { ksefBridgeService } from '../ksef-bridge.service';
 import { createModuleLogger } from '../../lib/logger';
+import { config } from '../../config';
+import { NotFoundError, ValidationError } from '../../errors/domain.errors';
+import { maskSecret } from './email-config.service';
 
 const logger = createModuleLogger('settings');
+
+const profileSelect = {
+    id: true,
+    email: true,
+    name: true,
+    phone: true,
+    avatar: true,
+    role: true,
+    createdAt: true,
+} satisfies Prisma.UserSelect;
+
+function maskSettingsSecrets(settings: UserSettings) {
+    return {
+        ...settings,
+        smtpPass: maskSecret(settings.smtpPass),
+        resendApiKey: maskSecret(settings.resendApiKey),
+    };
+}
 
 export async function getProfile(userId: string) {
     const user = await prisma.user.findUnique({
         where: { id: userId },
-        select: {
-            id: true,
-            email: true,
-            name: true,
-            phone: true,
-            avatar: true,
-            role: true,
-            createdAt: true,
-        },
+        select: profileSelect,
     });
-    if (!user) throw new Error('Użytkownik nie znaleziony');
+    if (!user) throw new NotFoundError('Użytkownik');
     return user;
 }
 
@@ -31,15 +45,7 @@ export async function updateProfile(
     return prisma.user.update({
         where: { id: userId },
         data: { name: data.name, phone: data.phone, avatar: data.avatar },
-        select: {
-            id: true,
-            email: true,
-            name: true,
-            phone: true,
-            avatar: true,
-            role: true,
-            createdAt: true,
-        },
+        select: profileSelect,
     });
 }
 
@@ -49,12 +55,12 @@ export async function changePassword(
     newPassword: string,
 ) {
     const user = await prisma.user.findUnique({ where: { id: userId } });
-    if (!user) throw new Error('Użytkownik nie znaleziony');
+    if (!user) throw new NotFoundError('Użytkownik');
 
     const isValid = await bcrypt.compare(currentPassword, user.password);
-    if (!isValid) throw new Error('Nieprawidłowe obecne hasło');
+    if (!isValid) throw new ValidationError('Nieprawidłowe obecne hasło');
 
-    const hashedPassword = await bcrypt.hash(newPassword, 12);
+    const hashedPassword = await bcrypt.hash(newPassword, config.saltRounds);
     // Bumping tokenVersion invalidates every JWT issued before this point
     // (they carry the old version), not just the 5-minute auth cache entry —
     // otherwise a stolen token stays valid for up to 7 days post-change.
@@ -81,11 +87,7 @@ export async function getSettings(userId: string) {
     if (!settings) {
         settings = await prisma.userSettings.create({ data: { userId } });
     }
-    return {
-        ...settings,
-        smtpPass: settings.smtpPass ? '••••••••' : null,
-        resendApiKey: settings.resendApiKey ? '••••••••' : null,
-    };
+    return maskSettingsSecrets(settings);
 }
 
 export async function updateSettings(
@@ -107,11 +109,7 @@ export async function updateSettings(
         update: data,
         create: { userId, ...data },
     });
-    return {
-        ...settings,
-        smtpPass: settings.smtpPass ? '••••••••' : null,
-        resendApiKey: settings.resendApiKey ? '••••••••' : null,
-    };
+    return maskSettingsSecrets(settings);
 }
 
 export async function getCompanyInfo(userId: string) {

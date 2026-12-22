@@ -1,5 +1,5 @@
 import React from 'react'
-import { Document, Page, View, Text, Image, StyleSheet } from '@react-pdf/renderer'
+import { Page, View, Text, Image, StyleSheet } from '@react-pdf/renderer'
 import { PDFOffer } from '../types'
 import { txt, money, date, statusMap, groupItemsByVariant, pdfImageDataUri } from '../helpers'
 import { HtmlContent } from './html-content'
@@ -432,13 +432,5 @@ export function OfferDocumentPage({ offer }: { offer: PDFOffer }) {
 
             <Footer offer={offer} />
         </Page>
-    )
-}
-
-export function OfferDocument({ offer }: { offer: PDFOffer }) {
-    return (
-        <Document>
-            <OfferDocumentPage offer={offer} />
-        </Document>
     )
 }

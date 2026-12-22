@@ -2185,7 +2185,6 @@ export const pl = {
         colPrice: 'Cena',
         totalGrossLabel: 'RAZEM BRUTTO:',
         signCertificate: 'Certyfikat podpisu umowy',
-        ipAddress: 'Adres IP',
         generatingPdf: 'Generowanie PDF...',
         contactContractor: 'Kontakt z wykonawcą',
         emailSubject: 'Umowa {number}',

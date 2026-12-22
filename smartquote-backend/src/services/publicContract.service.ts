@@ -1,11 +1,16 @@
 // smartquote_backend/src/services/publicContract.service.ts
 import { createHash } from 'crypto';
-import prisma from '../lib/prisma';
 import { Prisma } from '@prisma/client';
-import { emailService } from './email';
-import { getUserEmailConfig } from './settings.service';
-import { createModuleLogger } from '../lib/logger';
 import { config } from '../config';
+import { DomainError } from '../errors/domain.errors';
+import { createModuleLogger } from '../lib/logger';
+import { contractsRepository } from '../repositories/contracts.repository';
+import { serializeItem } from '../utils/serializeItem';
+import { emailService } from './email';
+import { notificationService } from './notification.service';
+import { pdfService } from './pdf';
+import { mapToPDFContract, mapToPDFUser } from './pdf/data-mapper';
+import { getUserEmailConfig } from './settings.service';
 
 const log = createModuleLogger('public-contract');
 
@@ -15,17 +20,6 @@ interface SignContractInput {
     signatureImage: string;
     ipAddress: string;
     userAgent: string;
-}
-
-interface SignContractResult {
-    error?: string;
-    message?: string;
-    success?: boolean;
-    data?: {
-        signedAt: Date;
-        contentHash: string;
-        signerName: string;
-    };
 }
 
 function generateContractContentHash(
@@ -47,69 +41,87 @@ function generateContractContentHash(
     return createHash('sha256').update(content).digest('hex');
 }
 
-export class PublicContractService {
-    async signContract(token: string, input: SignContractInput): Promise<SignContractResult> {
-        const contract = await prisma.contract.findUnique({
-            where: { publicToken: token },
-            include: {
-                client: true,
-                items: { orderBy: { position: 'asc' } },
-                user: {
-                    select: {
-                        id: true,
-                        name: true,
-                        companyInfo: {
-                            select: {
-                                name: true,
-                                email: true,
-                            },
-                        },
-                    },
-                },
-                signatureLog: true,
-            },
-        });
+type PublicContract = NonNullable<Awaited<ReturnType<typeof contractsRepository.findByPublicToken>>>;
 
-        if (!contract) {
-            return { error: 'NOT_FOUND', message: 'Umowa nie została znaleziona' };
-        }
+function serializeTotals(contract: PublicContract) {
+    return {
+        totalNet: Number(contract.totalNet),
+        totalVat: Number(contract.totalVat),
+        totalGross: Number(contract.totalGross),
+    };
+}
+
+class PublicContractService {
+    async getContractByToken(token: string) {
+        const contract = await this.findOrThrow(token);
+        const { client, signatureLog } = contract;
+
+        return {
+            id: contract.id,
+            number: contract.number,
+            title: contract.title,
+            description: contract.description,
+            status: contract.status,
+            templateType: contract.templateType ?? 'classic',
+            blocks: contract.blocks ?? null,
+            ...serializeTotals(contract),
+            currency: contract.currency,
+            startDate: contract.startDate,
+            endDate: contract.endDate,
+            signedAt: contract.signedAt,
+            terms: contract.terms,
+            paymentTerms: contract.paymentTerms,
+            paymentDays: contract.paymentDays,
+            createdAt: contract.createdAt,
+            items: contract.items.map((item) => ({
+                id: item.id,
+                ...serializeItem(item),
+                position: item.position,
+            })),
+            client: {
+                name: client.name,
+                company: client.company,
+                email: client.email,
+                phone: client.phone,
+                nip: client.nip,
+                address: client.address,
+                city: client.city,
+                postalCode: client.postalCode,
+            },
+            seller: mapToPDFUser(contract.user),
+            signatureLog: signatureLog && {
+                signerName: signatureLog.signerName,
+                signerEmail: signatureLog.signerEmail,
+                signedAt: signatureLog.signedAt,
+                contentHash: signatureLog.contentHash,
+                signatureImage: signatureLog.signatureImage,
+            },
+        };
+    }
+
+    async generatePDF(token: string): Promise<{ buffer: Buffer; filename: string }> {
+        const contract = await this.findOrThrow(token);
+        return {
+            buffer: await pdfService.generateContractPDF(mapToPDFContract(contract)),
+            filename: `umowa-${contract.number}.pdf`,
+        };
+    }
+
+    async signContract(token: string, input: SignContractInput) {
+        const contract = await this.findOrThrow(token);
 
         if (contract.signatureLog) {
-            return { error: 'ALREADY_SIGNED', message: 'Umowa została już podpisana' };
+            throw new DomainError('ALREADY_SIGNED', 'Umowa została już podpisana', 409);
         }
 
         if (contract.status !== 'PENDING_SIGNATURE') {
-            return { error: 'INVALID_STATUS', message: 'Umowa nie oczekuje na podpis' };
+            throw new DomainError('INVALID_STATUS', 'Umowa nie oczekuje na podpis', 400);
         }
 
-        const items = contract.items.map(item => ({
-            name: item.name,
-            quantity: Number(item.quantity),
-            unitPrice: Number(item.unitPrice),
-            totalGross: Number(item.totalGross),
-        }));
-
-        const totals = {
-            totalNet: Number(contract.totalNet),
-            totalVat: Number(contract.totalVat),
-            totalGross: Number(contract.totalGross),
-        };
-
-        const contentHash = generateContractContentHash(items, totals, contract.currency);
-
+        const items = contract.items.map(serializeItem);
+        const totals = serializeTotals(contract);
         const signedData = {
-            items: contract.items.map(item => ({
-                name: item.name,
-                description: item.description,
-                quantity: Number(item.quantity),
-                unit: item.unit,
-                unitPrice: Number(item.unitPrice),
-                vatRate: Number(item.vatRate),
-                discount: Number(item.discount),
-                totalNet: Number(item.totalNet),
-                totalVat: Number(item.totalVat),
-                totalGross: Number(item.totalGross),
-            })),
+            items,
             totals,
             currency: contract.currency,
             contractNumber: contract.number,
@@ -117,85 +129,72 @@ export class PublicContractService {
             clientName: contract.client.name,
         };
 
-        const result = await prisma.$transaction(async (tx) => {
-            const signatureLog = await tx.contractSignatureLog.create({
-                data: {
-                    contractId: contract.id,
-                    ipAddress: input.ipAddress,
-                    userAgent: input.userAgent,
-                    contentHash,
-                    signatureImage: input.signatureImage,
-                    signerName: input.signerName,
-                    signerEmail: input.signerEmail,
-                    signedData: signedData as unknown as Prisma.InputJsonValue,
-                    totalNet: contract.totalNet,
-                    totalVat: contract.totalVat,
-                    totalGross: contract.totalGross,
-                    currency: contract.currency,
-                },
-            });
-
-            await tx.contract.update({
-                where: { id: contract.id },
-                data: {
-                    status: 'ACTIVE',
-                    signedAt: new Date(),
-                },
-            });
-
-            return signatureLog;
+        const signature = await contractsRepository.sign(contract.id, {
+            ipAddress: input.ipAddress,
+            userAgent: input.userAgent,
+            contentHash: generateContractContentHash(items, totals, contract.currency),
+            signatureImage: input.signatureImage,
+            signerName: input.signerName,
+            signerEmail: input.signerEmail,
+            signedData: signedData as Prisma.InputJsonValue,
+            totalNet: contract.totalNet,
+            totalVat: contract.totalVat,
+            totalGross: contract.totalGross,
+            currency: contract.currency,
         });
 
-        prisma.notification.create({
-            data: {
-                userId: contract.user.id,
-                type: 'CONTRACT_SIGNED',
-                title: 'Umowa podpisana',
-                message: `Umowa ${contract.number} "${contract.title}" została podpisana przez ${input.signerName}`,
-                link: `/dashboard/contracts/${contract.id}`,
-                metadata: {
-                    contractId: contract.id,
-                    contractNumber: contract.number,
-                    signerName: input.signerName,
-                    signerEmail: input.signerEmail,
-                } as unknown as Prisma.InputJsonValue,
-            },
-        }).catch((err: unknown) => {
-            log.error({ err, contractId: contract.id }, 'Notification error');
+        void notificationService.contractSigned(contract.user.id, {
+            contractId: contract.id,
+            contractNumber: contract.number,
+            contractTitle: contract.title,
+            signerName: input.signerName,
+            signerEmail: input.signerEmail,
         });
+        void this.sendSignatureConfirmation(contract, signature, token);
 
-        const emailConfig = await getUserEmailConfig(contract.user.id);
-        if (emailConfig) {
-            const frontendUrl = config.frontendUrl.replace(/\/$/, '');
+        return {
+            signedAt: signature.signedAt,
+            contentHash: signature.contentHash,
+            signerName: signature.signerName,
+        };
+    }
 
-            emailService.sendSignatureConfirmation(
-                input.signerEmail,
+    private async findOrThrow(token: string): Promise<PublicContract> {
+        const contract = await contractsRepository.findByPublicToken(token);
+        if (!contract) {
+            throw new DomainError('NOT_FOUND', 'Umowa nie została znaleziona lub link jest nieaktywny', 404);
+        }
+        return contract;
+    }
+
+    private async sendSignatureConfirmation(
+        contract: PublicContract,
+        signature: Awaited<ReturnType<typeof contractsRepository.sign>>,
+        token: string,
+    ): Promise<void> {
+        try {
+            const emailConfig = await getUserEmailConfig(contract.user.id);
+            if (!emailConfig) return;
+
+            await emailService.sendSignatureConfirmation(
+                signature.signerEmail,
                 {
                     contractNumber: contract.number,
                     contractTitle: contract.title,
-                    signerName: input.signerName,
+                    signerName: signature.signerName,
                     totalGross: Number(contract.totalGross),
                     currency: contract.currency,
-                    contentHash: result.contentHash,
-                    signedAt: result.signedAt.toISOString(),
-                    publicUrl: `${frontendUrl}/contract/view/${token}`,
+                    contentHash: signature.contentHash,
+                    signedAt: signature.signedAt.toISOString(),
+                    publicUrl: `${config.frontendUrl}/contract/view/${token}`,
                     sellerName: contract.user.name || 'SmartQuote',
                     companyName: contract.user.companyInfo?.name || null,
                 },
-                emailConfig
-            ).catch((err: unknown) => {
-                log.error({ err, contractId: contract.id }, 'Signature email error');
-            });
+                emailConfig,
+            );
+        } catch (err: unknown) {
+            log.error({ err, contractId: contract.id }, 'Signature email error');
         }
-
-        return {
-            success: true,
-            data: {
-                signedAt: result.signedAt,
-                contentHash: result.contentHash,
-                signerName: result.signerName,
-            },
-        };
     }
 }
 

@@ -1,10 +1,5 @@
 // src/types/index.ts
 import { Request } from 'express';
-import {
-    FollowUpType,
-    FollowUpStatus,
-    Priority,
-} from '@prisma/client';
 
 declare global {
     namespace Express {
@@ -39,10 +34,10 @@ export interface PaginationQuery {
 export interface CreateClientInput {
     type?: 'PERSON' | 'COMPANY';
     name: string;
-    email?: string;
-    phone?: string;
-    company?: string;
-    nip?: string;
+    email?: string | null;
+    phone?: string | null;
+    company?: string | null;
+    nip?: string | null;
     regon?: string;
     address?: string;
     city?: string;
@@ -114,34 +109,6 @@ export interface UpdateOfferInput {
     leadId?: string | null;
 }
 
-export interface PublicOfferAcceptInput {
-    confirmationChecked: boolean;
-    selectedVariant?: string;
-    clientName?: string;
-    clientEmail?: string;
-    selectedItems: Array<{
-        id: string;
-        isSelected: boolean;
-        quantity: number;
-    }>;
-}
-
-export interface PublicOfferRejectInput {
-    reason?: string;
-}
-
-export interface PublicOfferCommentInput {
-    content: string;
-}
-
-export interface PublicOfferSelectionInput {
-    items: Array<{
-        id: string;
-        isSelected: boolean;
-        quantity: number;
-    }>;
-}
-
 export interface ContractItemInput {
     name: string;
     description?: string;
@@ -192,58 +159,6 @@ export interface GetContractsParams {
     status?: 'DRAFT' | 'PENDING_SIGNATURE' | 'ACTIVE' | 'COMPLETED' | 'TERMINATED' | 'EXPIRED';
     clientId?: string;
     search?: string;
-}
-
-export type FollowUpTypeValue = FollowUpType;
-export type FollowUpStatusValue = FollowUpStatus;
-export type PriorityValue = Priority;
-
-export const FOLLOW_UP_TYPES: FollowUpType[] = ['CALL', 'EMAIL', 'MEETING', 'TASK', 'REMINDER', 'OTHER'];
-export const FOLLOW_UP_STATUSES: FollowUpStatus[] = ['PENDING', 'COMPLETED', 'CANCELLED', 'OVERDUE'];
-export const PRIORITIES: Priority[] = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'];
-
-export interface FollowUpQueryParams {
-    page?: number;
-    limit?: number;
-    search?: string;
-    status?: FollowUpStatus;
-    type?: FollowUpType;
-    priority?: Priority;
-    clientId?: string;
-    offerId?: string;
-    contractId?: string;
-    dateFrom?: Date;
-    dateTo?: Date;
-    sortBy?: string;
-    sortOrder?: 'asc' | 'desc';
-    overdue?: boolean;
-    upcoming?: number;
-}
-
-export interface CreateFollowUpInput {
-    title: string;
-    description?: string;
-    type: FollowUpType;
-    priority?: Priority;
-    dueDate: Date | string;
-    clientId?: string;
-    offerId?: string;
-    contractId?: string;
-    notes?: string;
-}
-
-export interface UpdateFollowUpInput {
-    title?: string;
-    description?: string;
-    type?: FollowUpType;
-    status?: FollowUpStatus;
-    priority?: Priority;
-    dueDate?: Date | string;
-    clientId?: string;
-    offerId?: string;
-    contractId?: string;
-    notes?: string;
-    completedAt?: Date | string;
 }
 
 export interface AIMessage {
@@ -485,10 +400,6 @@ export interface CreateNoteInput {
     offerId?: string | null;
     contractId?: string | null;
     leadId?: string | null;
-}
-
-export interface UpdateNoteInput {
-    content: string;
 }
 
 export type { Alert } from '../services/alerts.service';

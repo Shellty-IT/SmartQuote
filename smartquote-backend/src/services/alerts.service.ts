@@ -1,8 +1,6 @@
 // src/services/alerts.service.ts
 import prisma from '../lib/prisma';
-import { createModuleLogger } from '../lib/logger';
 
-const log = createModuleLogger('alerts');
 
 export interface Alert {
     id: string; // deterministic: `${type}:${relatedId || userId}`

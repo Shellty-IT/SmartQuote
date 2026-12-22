@@ -11,6 +11,7 @@ import { useClient } from '@/hooks/useClients';
 import { clientsApi } from '@/lib/api/clients.api';
 import { useOffers } from '@/hooks/useOffers';
 import { useContracts } from '@/hooks/useContracts';
+import { InfoTile } from '@/components/ui/InfoTile';
 import { Button, InlineEdit } from '@/components/ui';
 import { PageLoader } from '@/components/ui/LoadingSpinner';
 import StatusBadge from '@/components/ui/StatusBadge';
@@ -20,21 +21,6 @@ import { NotesFeed } from '@/components/notes/NotesFeed';
 
 interface PageProps {
     params: Promise<{ id: string }>;
-}
-
-function Field({ icon: Icon, label, children }: {
-    icon: React.ElementType;
-    label: string;
-    children: React.ReactNode;
-}) {
-    return (
-        <div className="rounded-xl border border-border bg-surface-subtle p-4">
-            <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                <Icon className="h-3 w-3" /> {label}
-            </div>
-            <div className="text-sm font-semibold">{children}</div>
-        </div>
-    );
 }
 
 export default function ClientDetailPage({ params }: PageProps) {
@@ -134,50 +120,50 @@ export default function ClientDetailPage({ params }: PageProps) {
                     <section className="rounded-2xl border border-border bg-card p-6 shadow-card">
                         <h2 className="mb-4 text-lg font-semibold tracking-tight">{t.contact}</h2>
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                            <Field icon={Hash} label={tForm.companyLabel ?? 'Firma'}>
+                            <InfoTile icon={Hash} label={tForm.companyLabel ?? 'Firma'}>
                                 <InlineEdit
                                     value={client.company ?? ''}
                                     emptyText="Dodaj nazwę firmy..."
                                     onSave={async (v) => { await clientsApi.update(client.id, { company: v }); await refresh(); }}
                                 />
-                            </Field>
-                            <Field icon={Mail} label={t.email}>
+                            </InfoTile>
+                            <InfoTile icon={Mail} label={t.email}>
                                 <InlineEdit
                                     value={client.email ?? ''}
                                     emptyText="Dodaj email..."
                                     onSave={async (v) => { await clientsApi.update(client.id, { email: v }); await refresh(); }}
                                     displayClassName="text-primary"
                                 />
-                            </Field>
-                            <Field icon={Phone} label={t.phone}>
+                            </InfoTile>
+                            <InfoTile icon={Phone} label={t.phone}>
                                 <InlineEdit
                                     value={client.phone ?? ''}
                                     emptyText="Dodaj telefon..."
                                     onSave={async (v) => { await clientsApi.update(client.id, { phone: v }); await refresh(); }}
                                     displayClassName="font-mono"
                                 />
-                            </Field>
-                            <Field icon={Globe} label={t.website}>
+                            </InfoTile>
+                            <InfoTile icon={Globe} label={t.website}>
                                 <InlineEdit
                                     value={client.website ?? ''}
                                     emptyText="Dodaj stronę..."
                                     onSave={async (v) => { await clientsApi.update(client.id, { website: v }); await refresh(); }}
                                     displayClassName="text-primary"
                                 />
-                            </Field>
+                            </InfoTile>
                             {client.nip && (
-                                <Field icon={Hash} label={t.nip}>
+                                <InfoTile icon={Hash} label={t.nip}>
                                     <span className="font-mono">{client.nip}</span>
-                                </Field>
+                                </InfoTile>
                             )}
                             {(client.address || client.city) && (
-                                <Field icon={MapPin} label={t.address}>
+                                <InfoTile icon={MapPin} label={t.address}>
                                     <span>
                                         {client.address && <>{client.address}<br /></>}
                                         {client.postalCode} {client.city}
                                         {client.country && <>, {client.country}</>}
                                     </span>
-                                </Field>
+                                </InfoTile>
                             )}
                         </div>
                     </section>

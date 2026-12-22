@@ -11,16 +11,9 @@ import StepClient from './components/StepClient';
 import StepDetails from './components/StepDetails';
 import StepItems from './components/StepItems';
 import StepSummary from './components/StepSummary';
-import StepTemplate from './components/StepTemplate';
+import StepDocumentTemplate from './components/StepDocumentTemplate';
 import StepTypeChoice from './components/StepTypeChoice';
 import TemplateSelector from '@/components/offer-templates/TemplateSelector';
-import StepShopTemplate from './components/StepShopTemplate';
-import StepWebsiteV2Template from './components/StepWebsiteV2Template';
-import StepWebsiteV3Template from './components/StepWebsiteV3Template';
-import StepSupportTemplate from './components/StepSupportTemplate';
-import StepMobileAppTemplate from './components/StepMobileAppTemplate';
-import StepMobileSimpleTemplate from './components/StepMobileSimpleTemplate';
-import StepUniversalTemplate from './components/StepUniversalTemplate';
 import StepClassicTemplate from './components/StepClassicTemplate';
 import WizardHeader from '@/components/ui/WizardHeader';
 
@@ -55,25 +48,12 @@ export default function NewOfferContent() {
         applyTemplate,
         templateSelectorOpen,
         setTemplateSelectorOpen,
-        proposalBlocks,
-        setProposalBlocks,
-        shopBlocks,
-        setShopBlocks,
-        websiteV2Blocks,
-        setWebsiteV2Blocks,
-        websiteV3Blocks,
-        setWebsiteV3Blocks,
-        supportBlocks,
-        setSupportBlocks,
-        mobileAppBlocks,
-        setMobileAppBlocks,
-        mobileSimpleBlocks,
-        setMobileSimpleBlocks,
-        universalBlocks,
-        setUniversalBlocks,
+        documentBlocks,
+        updateDocumentBlocks,
         router,
     } = useOfferForm();
 
+    const { templateType } = offerDetails;
     const documentClient = selectedClient ?? (selectedLead
         ? { name: selectedLead.name, company: selectedLead.company ?? null }
         : null);
@@ -124,7 +104,7 @@ export default function NewOfferContent() {
                 )}
                 {currentStep === 'type_choice' && (
                     <StepTypeChoice
-                        selectedType={offerDetails.templateType ?? 'classic'}
+                        selectedType={templateType}
                         onSelect={(type) => updateDetails('templateType', type)}
                     />
                 )}
@@ -146,91 +126,20 @@ export default function NewOfferContent() {
                         onUpdateItem={updateItem}
                     />
                 )}
-                {currentStep === 'template' && offerDetails.templateType === 'proposal' && (
-                    <StepTemplate
+                {currentStep === 'template' && templateType !== 'classic' && (
+                    <StepDocumentTemplate
+                        key={templateType}
+                        type={templateType}
                         client={documentClient}
                         offerTitle={offerDetails.title}
                         onTitleChange={(v) => updateDetails('title', v)}
                         totalGross={totals.totalGross}
-                        currency="PLN"
                         paymentDays={offerDetails.paymentDays}
-                        blocks={proposalBlocks}
-                        onBlocksChange={setProposalBlocks}
+                        blocks={documentBlocks[templateType]}
+                        onBlocksChange={(blocks) => updateDocumentBlocks(templateType, blocks)}
                     />
                 )}
-                {currentStep === 'template' && offerDetails.templateType === 'shop' && (
-                    <StepShopTemplate
-                        client={documentClient}
-                        offerTitle={offerDetails.title}
-                        onTitleChange={(v) => updateDetails('title', v)}
-                        totalGross={totals.totalGross}
-                        currency="PLN"
-                        paymentDays={offerDetails.paymentDays}
-                        blocks={shopBlocks}
-                        onBlocksChange={setShopBlocks}
-                    />
-                )}
-                {currentStep === 'template' && offerDetails.templateType === 'website_v2' && (
-                    <StepWebsiteV2Template
-                        client={documentClient}
-                        offerTitle={offerDetails.title}
-                        onTitleChange={(v) => updateDetails('title', v)}
-                        totalGross={totals.totalGross}
-                        currency="PLN"
-                        paymentDays={offerDetails.paymentDays}
-                        blocks={websiteV2Blocks}
-                        onBlocksChange={setWebsiteV2Blocks}
-                    />
-                )}
-                {currentStep === 'template' && offerDetails.templateType === 'website_v3' && (
-                    <StepWebsiteV3Template
-                        client={documentClient}
-                        offerTitle={offerDetails.title}
-                        onTitleChange={(v) => updateDetails('title', v)}
-                        totalGross={totals.totalGross}
-                        currency="PLN"
-                        paymentDays={offerDetails.paymentDays}
-                        blocks={websiteV3Blocks}
-                        onBlocksChange={setWebsiteV3Blocks}
-                    />
-                )}
-                {currentStep === 'template' && offerDetails.templateType === 'support' && (
-                    <StepSupportTemplate
-                        client={documentClient}
-                        offerTitle={offerDetails.title}
-                        onTitleChange={(v) => updateDetails('title', v)}
-                        blocks={supportBlocks}
-                        onBlocksChange={setSupportBlocks}
-                    />
-                )}
-                {currentStep === 'template' && offerDetails.templateType === 'mobile_app' && (
-                    <StepMobileAppTemplate
-                        client={documentClient}
-                        offerTitle={offerDetails.title}
-                        onTitleChange={(v) => updateDetails('title', v)}
-                        blocks={mobileAppBlocks}
-                        onBlocksChange={setMobileAppBlocks}
-                    />
-                )}
-                {currentStep === 'template' && offerDetails.templateType === 'mobile_simple' && (
-                    <StepMobileSimpleTemplate
-                        client={documentClient}
-                        offerTitle={offerDetails.title}
-                        onTitleChange={(v) => updateDetails('title', v)}
-                        blocks={mobileSimpleBlocks}
-                        onBlocksChange={setMobileSimpleBlocks}
-                    />
-                )}
-                {currentStep === 'template' && offerDetails.templateType === 'universal' && (
-                    <StepUniversalTemplate
-                        client={documentClient}
-                        offerTitle={offerDetails.title}
-                        onTitleChange={(v) => updateDetails('title', v)}
-                        blocks={universalBlocks}
-                        onBlocksChange={setUniversalBlocks}
-                    />
-                )}
-                {currentStep === 'template' && (offerDetails.templateType ?? 'classic') === 'classic' && (
+                {currentStep === 'template' && templateType === 'classic' && (
                     <StepClassicTemplate
                         client={documentClient}
                         details={offerDetails}

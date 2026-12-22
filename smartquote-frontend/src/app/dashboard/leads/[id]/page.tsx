@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useLead } from '@/hooks/useLeads';
 import { leadsApi } from '@/lib/api/leads.api';
+import { InfoTile } from '@/components/ui/InfoTile';
 import { Button } from '@/components/ui';
 import { PageLoader } from '@/components/ui/LoadingSpinner';
 import { formatDate, cn } from '@/lib/utils';
@@ -38,21 +39,6 @@ const STATUS_COLORS: Record<LeadStatus, string> = {
 };
 
 const QUICK_STATUSES: LeadStatus[] = ['NEW', 'CONTACTED', 'LOST'];
-
-function Field({ icon: Icon, label, children }: {
-    icon: React.ElementType;
-    label: string;
-    children: React.ReactNode;
-}) {
-    return (
-        <div className="rounded-xl border border-border bg-surface-subtle p-4">
-            <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                <Icon className="h-3 w-3" /> {label}
-            </div>
-            <div className="text-sm font-semibold">{children}</div>
-        </div>
-    );
-}
 
 export default function LeadDetailPage({ params }: PageProps) {
     const { id } = use(params);
@@ -183,26 +169,26 @@ export default function LeadDetailPage({ params }: PageProps) {
                         <h2 className="mb-4 text-lg font-semibold tracking-tight">Dane kontaktowe</h2>
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             {lead.email && (
-                                <Field icon={Mail} label={tr.email}>
+                                <InfoTile icon={Mail} label={tr.email}>
                                     <a className="text-primary hover:underline" href={`mailto:${lead.email}`}>{lead.email}</a>
-                                </Field>
+                                </InfoTile>
                             )}
                             {lead.phone && (
-                                <Field icon={Phone} label={tr.phone}>
+                                <InfoTile icon={Phone} label={tr.phone}>
                                     <span className="font-mono">{lead.phone}</span>
-                                </Field>
+                                </InfoTile>
                             )}
-                            <Field icon={Building2} label={tr.company}>
+                            <InfoTile icon={Building2} label={tr.company}>
                                 <InlineEdit
                                     value={lead.company ?? ''}
                                     emptyText="Dodaj firmę..."
                                     onSave={async (v) => { await leadsApi.update(id, { company: v }); await refresh(); }}
                                 />
-                            </Field>
+                            </InfoTile>
                             {lead.source && (
-                                <Field icon={Tag} label={tr.source}>
+                                <InfoTile icon={Tag} label={tr.source}>
                                     {lead.source}
-                                </Field>
+                                </InfoTile>
                             )}
                         </div>
                     </section>

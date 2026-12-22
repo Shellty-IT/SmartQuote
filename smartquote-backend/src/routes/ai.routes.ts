@@ -1,8 +1,8 @@
 // src/routes/ai.routes.ts
 import { Router, Request } from 'express';
-import rateLimit from 'express-rate-limit';
 import { authenticate } from '../middleware/auth';
 import { validate } from '../middleware/validate';
+import { createRateLimiter } from '../middleware/rateLimiter';
 import { aiController } from '../controllers/ai.controller';
 import type { AuthenticatedRequest } from '../types';
 import {
@@ -25,23 +25,10 @@ const router = Router();
 router.use(authenticate);
 
 // Per-user AI rate limiter — placed after authenticate so req.user is always verified.
-const aiLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000,
-    max: 30,
-    standardHeaders: true,
-    legacyHeaders: false,
+router.use(createRateLimiter(30, 'Zbyt wiele żądań AI. Spróbuj ponownie za 15 minut.', {
     validate: { keyGeneratorIpFallback: false },
     keyGenerator: (req: Request) => `ai:user:${(req as AuthenticatedRequest).user!.id}`,
-    message: {
-        success: false,
-        error: {
-            code: 'RATE_LIMIT_EXCEEDED',
-            message: 'Zbyt wiele żądań AI. Spróbuj ponownie za 15 minut.',
-        },
-    },
-});
-
-router.use(aiLimiter);
+}));
 
 router.post('/chat', validate(chatSchema), aiController.chat.bind(aiController));
 router.post('/generate-offer', validate(generateOfferSchema), aiController.generateOffer.bind(aiController));

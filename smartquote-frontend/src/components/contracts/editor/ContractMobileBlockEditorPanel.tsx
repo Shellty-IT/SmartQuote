@@ -3,8 +3,7 @@
 'use client'
 
 import { useState } from 'react'
-import { X, ChevronUp, ChevronDown, Eye, EyeOff, Trash2, RotateCcw, Plus } from 'lucide-react'
-import { Button } from '@/components/ui'
+import { Trash2, Plus } from 'lucide-react'
 import {
     type ContractMobileBlocks,
     type MobileSectionKey,
@@ -14,79 +13,12 @@ import {
     buildDefaultContractMobileBlocks,
 } from '@/lib/pdf/contract-mobile-blocks'
 import { AiGenerateButton, type OfferContext } from '@/components/offers/editor/block-editors'
+import { ContractSectionManager } from './ContractSectionManager'
+import {
+    Field, TextArea, SectionTitle, StringList, PanelHeader, SaveBar, SimpleEditor, StandardTextPanel,
+} from './contract-panel-fields'
 
-function Field({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string }) {
-    return (
-        <div className="space-y-1">
-            <label className="text-xs font-medium text-muted-foreground">{label}</label>
-            <input type="text" value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder}
-                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
-        </div>
-    )
-}
-
-function TextArea({ label, value, onChange, rows = 3 }: { label: string; value: string; onChange: (v: string) => void; rows?: number }) {
-    return (
-        <div className="space-y-1">
-            <label className="text-xs font-medium text-muted-foreground">{label}</label>
-            <textarea value={value} onChange={e => onChange(e.target.value)} rows={rows}
-                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 resize-none" />
-        </div>
-    )
-}
-
-function SectionTitle({ children }: { children: React.ReactNode }) {
-    return <h3 className="text-sm font-semibold text-foreground">{children}</h3>
-}
-
-function StringList({ label, items, onChange }: { label: string; items: string[]; onChange: (items: string[]) => void }) {
-    const update = (i: number, val: string) => { const next = [...items]; next[i] = val; onChange(next) }
-    const remove = (i: number) => onChange(items.filter((_, idx) => idx !== i))
-    return (
-        <div className="space-y-1">
-            <label className="text-xs font-medium text-muted-foreground">{label}</label>
-            <div className="space-y-1.5">
-                {items.map((item, i) => (
-                    <div key={i} className="flex gap-1.5">
-                        <input value={item} onChange={e => update(i, e.target.value)} className="flex-1 rounded-lg border border-border bg-background px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
-                        <button type="button" onClick={() => remove(i)} className="rounded-md p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10"><Trash2 className="h-3.5 w-3.5" /></button>
-                    </div>
-                ))}
-                <button type="button" onClick={() => onChange([...items, ''])} className="flex items-center gap-1 text-xs text-primary hover:underline"><Plus className="h-3 w-3" />Dodaj</button>
-            </div>
-        </div>
-    )
-}
-
-function PanelHeader({ title, onClose }: { title: string; onClose: () => void }) {
-    return (
-        <div className="flex items-center justify-between border-b border-border px-4 py-3">
-            <h2 className="text-sm font-semibold text-foreground">{title}</h2>
-            <button type="button" onClick={onClose} className="rounded-md p-1 text-muted-foreground hover:text-foreground"><X className="h-4 w-4" /></button>
-        </div>
-    )
-}
-
-function SaveBar({ onSave, onClose }: { onSave: () => void; onClose: () => void }) {
-    return (
-        <div className="flex items-center gap-2 border-t border-border px-4 py-3 bg-card">
-            <Button size="sm" onClick={onSave} className="flex-1">Zapisz</Button>
-            <Button size="sm" variant="outline" onClick={onClose}>Anuluj</Button>
-        </div>
-    )
-}
-
-function SimpleEditor({ title, children, onSave, onClose }: { title: string; children: React.ReactNode; onSave: () => void; onClose: () => void }) {
-    return (
-        <div className="flex flex-col h-full">
-            <PanelHeader title={title} onClose={onClose} />
-            <div className="flex-1 overflow-y-auto p-4 space-y-3">{children}</div>
-            <SaveBar onSave={onSave} onClose={onClose} />
-        </div>
-    )
-}
-
-export const MOBILE_SECTION_LABELS: Record<MobileSectionKey, string> = {
+const SECTION_LABELS: Record<MobileSectionKey, string> = {
     parties: 'Strony umowy',
     subject: 'Przedmiot umowy',
     scope: 'Zakres prac',
@@ -321,61 +253,21 @@ export function ContractMobileBlockEditorPanel({
     if (sectionKey === 'termination') return <TerminationEditor blocks={blocks} onSave={onSave} onClose={onClose} />
     if (sectionKey === 'signatures') return <SignaturesEditor blocks={blocks} onSave={onSave} onClose={onClose} />
 
-    return (
-        <div className="flex flex-col h-full">
-            <PanelHeader title={MOBILE_SECTION_LABELS[sectionKey as MobileSectionKey] ?? sectionKey} onClose={onClose} />
-            <div className="flex-1 flex items-center justify-center p-4">
-                <p className="text-sm text-muted-foreground text-center">Ta sekcja zawiera tekst standardowy.</p>
-            </div>
-            <div className="border-t border-border px-4 py-3">
-                <Button variant="outline" size="sm" onClick={onClose} className="w-full">Zamknij</Button>
-            </div>
-        </div>
-    )
+    return <StandardTextPanel title={SECTION_LABELS[sectionKey]} onClose={onClose} />
 }
 
+const DEFAULT_SECTIONS = buildDefaultContractMobileBlocks().sections
+
 export function MobileSectionManagerPanel({ blocks, onSave, onClose }: { blocks: ContractMobileBlocks; onSave: (b: ContractMobileBlocks) => void; onClose: () => void }) {
-    const [sections, setSections] = useState(blocks.sections)
-    const defaults = buildDefaultContractMobileBlocks()
-    const removed = ALL_MOBILE_SECTION_KEYS.filter(k => !sections.includes(k))
-
-    const move = (i: number, dir: -1 | 1) => {
-        const next = [...sections]; const j = i + dir
-        if (j < 0 || j >= next.length) return
-        ;[next[i], next[j]] = [next[j], next[i]]; setSections(next)
-    }
-
     return (
-        <div className="flex flex-col h-full">
-            <PanelHeader title="Zarządzaj sekcjami" onClose={onClose} />
-            <div className="flex-1 overflow-y-auto p-4 space-y-2">
-                {sections.map((key, i) => (
-                    <div key={key} className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2">
-                        <div className="flex flex-col gap-0.5">
-                            <button type="button" onClick={() => move(i, -1)} disabled={i === 0} className="p-0.5 text-muted-foreground hover:text-foreground disabled:opacity-30"><ChevronUp className="h-3.5 w-3.5" /></button>
-                            <button type="button" onClick={() => move(i, 1)} disabled={i === sections.length - 1} className="p-0.5 text-muted-foreground hover:text-foreground disabled:opacity-30"><ChevronDown className="h-3.5 w-3.5" /></button>
-                        </div>
-                        <span className="flex-1 text-sm text-foreground">{MOBILE_SECTION_LABELS[key] ?? key}</span>
-                        <button type="button" onClick={() => setSections(p => p.filter(s => s !== key))} className="rounded-md p-1 text-muted-foreground hover:text-destructive hover:bg-destructive/10"><EyeOff className="h-3.5 w-3.5" /></button>
-                    </div>
-                ))}
-                {removed.length > 0 && (
-                    <div className="pt-2 border-t border-border">
-                        <p className="text-xs font-medium text-muted-foreground mb-2">Ukryte sekcje</p>
-                        {removed.map(key => (
-                            <div key={key} className="flex items-center gap-2 rounded-lg border border-dashed border-border px-3 py-2 mb-1.5 opacity-60">
-                                <span className="flex-1 text-sm text-muted-foreground">{MOBILE_SECTION_LABELS[key] ?? key}</span>
-                                <button type="button" onClick={() => setSections(p => [...p, key])} className="rounded-md p-1 text-muted-foreground hover:text-foreground"><Eye className="h-3.5 w-3.5" /></button>
-                            </div>
-                        ))}
-                    </div>
-                )}
-                <button type="button" onClick={() => setSections([...defaults.sections])} className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground mt-2">
-                    <RotateCcw className="h-3 w-3" />Przywróć domyślne
-                </button>
-            </div>
-            <SaveBar onSave={() => onSave({ ...blocks, sections })} onClose={onClose} />
-        </div>
+        <ContractSectionManager
+            sections={blocks.sections}
+            allSections={ALL_MOBILE_SECTION_KEYS}
+            defaultSections={DEFAULT_SECTIONS}
+            labels={SECTION_LABELS}
+            onSave={(sections) => onSave({ ...blocks, sections })}
+            onClose={onClose}
+        />
     )
 }
 

@@ -1,5 +1,6 @@
 // src/app/dashboard/offers/new/types.ts
 
+import type { OfferDocumentTemplate } from '@/lib/document-pdf';
 import type { CreateOfferItemInput } from '@/types';
 
 export interface ExtendedOfferItem extends CreateOfferItemInput {
@@ -17,7 +18,7 @@ export interface OfferDetails {
     terms: string;
     paymentDays: number;
     requireAuditTrail: boolean;
-    templateType: 'classic' | 'proposal' | 'shop' | 'website_v2' | 'website_v3' | 'support' | 'mobile_app' | 'mobile_simple' | 'universal';
+    templateType: OfferDocumentTemplate;
 }
 
 export interface OfferTotalsData {

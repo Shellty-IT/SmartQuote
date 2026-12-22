@@ -169,18 +169,3 @@ Z poważaniem`,
         isBuiltIn: true,
     },
 ];
-
-export interface EmailComposerState {
-    to: string;
-    toName: string;
-    subject: string;
-    body: string;
-    clientId: string;
-    offerId: string;
-    contractId: string;
-    attachments: EmailAttachment[];
-    selectedTemplateId: string;
-    isSending: boolean;
-    isSavingDraft: boolean;
-    errors: Record<string, string>;
-}

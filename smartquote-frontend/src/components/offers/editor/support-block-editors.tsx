@@ -16,23 +16,9 @@ import type {
     SupportPlan,
     SupportSlaRow,
 } from '@/lib/pdf/support-blocks'
-import { AiGenerateButton, type OfferContext } from './block-editors'
+import { AiGenerateButton, Field, inputCls, labelCls, textareaCls, type OfferContext } from './block-editors'
 
 // ── Shared primitives ─────────────────────────────────────────────────────────
-
-const inputCls =
-    'w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30'
-const textareaCls = `${inputCls} resize-y min-h-[72px]`
-const labelCls = 'block text-xs font-medium text-muted-foreground mb-1'
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-    return (
-        <div className="mb-3">
-            <label className={labelCls}>{label}</label>
-            {children}
-        </div>
-    )
-}
 
 function Row2({ children }: { children: React.ReactNode }) {
     return <div className="grid grid-cols-2 gap-2 mb-3">{children}</div>

@@ -178,9 +178,9 @@ export const followUpsRepository = {
         });
     },
 
-    markOverdue() {
+    markOverdue(userId: string) {
         return prisma.followUp.updateMany({
-            where: { status: 'PENDING', dueDate: { lt: new Date() } },
+            where: { userId, status: 'PENDING', dueDate: { lt: new Date() } },
             data: { status: 'OVERDUE' },
         });
     },

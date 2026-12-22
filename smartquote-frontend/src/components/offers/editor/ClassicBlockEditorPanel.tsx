@@ -4,11 +4,10 @@
 // fields (title/description/terms + line items), not a `blocks` JSONB object.
 'use client'
 
-import { X, ArrowRight } from 'lucide-react'
+import { X } from 'lucide-react'
 import StepItems from '@/app/dashboard/offers/new/components/StepItems'
 import { inputCls, textareaCls, labelCls } from './block-editors'
 import type { OfferDetails, ExtendedOfferItem, OfferTotalsData } from '@/app/dashboard/offers/new/types'
-import type { PanelView } from './MobileAppBlockEditorPanel'
 
 export type EditableClassicKey = 'info' | 'description' | 'items' | 'terms'
 
@@ -20,7 +19,7 @@ const KEY_LABELS: Record<EditableClassicKey, string> = {
 }
 
 interface ClassicBlockEditorPanelProps {
-    view: PanelView
+    activeKey: EditableClassicKey
     details: OfferDetails
     onUpdate: <K extends keyof OfferDetails>(field: K, value: OfferDetails[K]) => void
     items: ExtendedOfferItem[]
@@ -33,7 +32,7 @@ interface ClassicBlockEditorPanelProps {
 }
 
 export function ClassicBlockEditorPanel({
-    view,
+    activeKey,
     details,
     onUpdate,
     items,
@@ -44,26 +43,15 @@ export function ClassicBlockEditorPanel({
     onUpdateItem,
     onClose,
 }: ClassicBlockEditorPanelProps) {
-    const activeKey = view?.kind === 'block' ? (view.key as EditableClassicKey) : null
-
     return (
         <div className="flex flex-col h-full">
             <div className="flex items-center justify-between px-4 py-3 border-b border-border gap-2">
-                <span className="font-semibold text-sm truncate">
-                    {activeKey ? KEY_LABELS[activeKey] : 'Edytor'}
-                </span>
+                <span className="font-semibold text-sm truncate">{KEY_LABELS[activeKey]}</span>
                 <button type="button" onClick={onClose}
                     className="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground flex-shrink-0">
                     <X className="w-4 h-4" />
                 </button>
             </div>
-
-            {!activeKey && (
-                <div className="flex-1 flex flex-col items-center justify-center p-6 text-center text-muted-foreground gap-2">
-                    <ArrowRight className="w-8 h-8 opacity-30" />
-                    <p className="text-sm">Kliknij sekcję w podglądzie, aby ją edytować.</p>
-                </div>
-            )}
 
             {activeKey === 'info' && (
                 <div className="flex-1 overflow-y-auto p-4">

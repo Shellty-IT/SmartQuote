@@ -47,21 +47,9 @@ export const settingsApi = {
         return response.data as UserProfile;
     },
 
-    uploadAvatar: async (file: File): Promise<{ url: string }> => {
-        const formData = new FormData();
-        formData.append('avatar', file);
-        const response = await api.uploadFile<{ url: string }>('/settings/profile/avatar', formData);
-        return response.data as { url: string };
-    },
-
     changePassword: async (data: ChangePasswordInput): Promise<{ message: string }> => {
         const response = await api.put<{ message: string }>('/settings/password', data);
         return response.data as { message: string };
-    },
-
-    getPreferences: async (): Promise<UserSettings> => {
-        const response = await api.get<UserSettings>('/settings/preferences');
-        return response.data as UserSettings;
     },
 
     updatePreferences: async (data: UpdateSettingsInput): Promise<UserSettings> => {
@@ -84,11 +72,6 @@ export const settingsApi = {
         formData.append('logo', file);
         const response = await api.uploadFile<{ url: string }>('/settings/company/logo', formData);
         return response.data as { url: string };
-    },
-
-    getApiKeys: async (): Promise<ApiKey[]> => {
-        const response = await api.get<ApiKeyResponse[]>('/settings/api-keys');
-        return (response.data as ApiKeyResponse[]).map(toApiKey);
     },
 
     createApiKey: async (data: CreateApiKeyInput): Promise<CreatedApiKey> => {

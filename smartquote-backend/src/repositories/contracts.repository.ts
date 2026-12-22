@@ -3,6 +3,7 @@
 import { Prisma, ContractStatus } from '@prisma/client';
 import prisma from '../lib/prisma';
 import { validateOwnedRelations } from './ownership.repository';
+import { userWithCompanySelect } from './userWithCompany.select';
 import { ValidationError } from '../errors/domain.errors';
 
 export interface ContractsFilter {
@@ -85,27 +86,7 @@ const contractWithUserInclude = {
     client: true,
     items: { orderBy: { position: 'asc' } as const },
     signatureLog: true,
-    user: {
-        select: {
-            id: true,
-            email: true,
-            name: true,
-            phone: true,
-            companyInfo: {
-                select: {
-                    name: true,
-                    nip: true,
-                    address: true,
-                    city: true,
-                    postalCode: true,
-                    phone: true,
-                    email: true,
-                    logo: true,
-                    logoLight: true,
-                } as const,
-            },
-        } as const,
-    },
+    user: { select: userWithCompanySelect },
 } as const;
 
 export class ContractsRepository {
@@ -118,7 +99,7 @@ export class ContractsRepository {
                 select: { clientId: true },
             });
             if (offer?.clientId !== clientId) {
-                throw new ValidationError('Oferta i umowa muszÄ… dotyczyÄ‡ tego samego klienta');
+                throw new ValidationError('Oferta i umowa muszą dotyczyć tego samego klienta');
             }
         }
     }
@@ -175,36 +156,23 @@ export class ContractsRepository {
         });
     }
 
-    async findByIdForPDFAttachment(id: string, userId: string) {
-        return prisma.contract.findFirst({
-            where: { id, userId },
-            include: {
-                client: true,
-                items: { orderBy: { position: 'asc' } as const },
-                user: {
-                    select: {
-                        id: true,
-                        email: true,
-                        name: true,
-                        phone: true,
-                        companyInfo: {
-                            select: {
-                                name: true,
-                                nip: true,
-                                address: true,
-                                city: true,
-                                postalCode: true,
-                                phone: true,
-                                email: true,
-                                website: true,
-                                logo: true,
-                                logoLight: true,
-                            } as const,
-                        },
-                    } as const,
-                },
-                signatureLog: true,
-            },
+    async findByPublicToken(publicToken: string) {
+        return prisma.contract.findUnique({
+            where: { publicToken },
+            include: contractWithUserInclude,
+        });
+    }
+
+    async sign(id: string, signature: Omit<Prisma.ContractSignatureLogUncheckedCreateInput, 'contractId'>) {
+        return prisma.$transaction(async (tx) => {
+            const signatureLog = await tx.contractSignatureLog.create({
+                data: { ...signature, contractId: id },
+            });
+            await tx.contract.update({
+                where: { id },
+                data: { status: 'ACTIVE', signedAt: new Date() },
+            });
+            return signatureLog;
         });
     }
 
@@ -267,22 +235,6 @@ export class ContractsRepository {
     async delete(id: string, userId: string): Promise<boolean> {
         const result = await prisma.contract.deleteMany({ where: { id, userId } });
         return result.count > 0;
-    }
-
-    async countByYear(userId: string, year: number) {
-        return prisma.contract.count({
-            where: {
-                userId,
-                createdAt: {
-                    gte: new Date(`${year}-01-01`),
-                    lt: new Date(`${year + 1}-01-01`),
-                },
-            },
-        });
-    }
-
-    async count(userId: string) {
-        return prisma.contract.count({ where: { userId } });
     }
 
     async groupByStatus(userId: string) {

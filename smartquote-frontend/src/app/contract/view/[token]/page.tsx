@@ -5,6 +5,9 @@ import { useState, useEffect, useCallback, use } from 'react';
 import Image from 'next/image';
 import SignContractDialog from '@/components/publicContract/SignContractDialog';
 import { useTranslations } from '@/i18n';
+import { DocumentLoading, DocumentMessage } from '@/components/public/DocumentLoadStates';
+import type { ContractDocumentTemplate } from '@/lib/document-pdf';
+import { downloadBlob } from '@/lib/utils';
 
 interface PageProps {
     params: Promise<{ token: string }>;
@@ -54,7 +57,6 @@ interface PublicContractSignatureLog {
     signedAt: string;
     contentHash: string;
     signatureImage: string;
-    ipAddress: string;
 }
 
 interface PublicContractData {
@@ -64,7 +66,7 @@ interface PublicContractData {
         title: string;
         description: string | null;
         status: string;
-        templateType: 'classic' | 'short' | 'services' | 'dedicated' | 'sla' | 'mobile';
+        templateType: ContractDocumentTemplate;
         blocks: unknown | null;
         totalNet: number;
         totalVat: number;
@@ -179,26 +181,15 @@ export default function PublicContractPage({ params }: PageProps) {
         setIsDownloading(true);
         setDownloadError(null);
         try {
-            const templateType = data?.contract.templateType;
+            const templateType = data?.contract.templateType ?? 'classic';
             // Puppeteer templates (short, services, dedicated, sla, mobile): Vercel public routes
             // Classic template: backend direct call
-            const pdfUrl = templateType === 'short' ? `/api/public/contracts/${token}/pdf/short`
-                : templateType === 'services' ? `/api/public/contracts/${token}/pdf/services`
-                : templateType === 'dedicated' ? `/api/public/contracts/${token}/pdf/dedicated`
-                : templateType === 'sla' ? `/api/public/contracts/${token}/pdf/sla`
-                : templateType === 'mobile' ? `/api/public/contracts/${token}/pdf/mobile`
-                : `${API_URL}/api/public/contracts/${token}/pdf`;
+            const pdfUrl = templateType === 'classic'
+                ? `${API_URL}/api/public/contracts/${token}/pdf`
+                : `/api/public/contracts/${token}/pdf/${templateType}`;
             const response = await fetch(pdfUrl);
             if (!response.ok) throw new Error(tr.pdfDownloadError);
-            const blob = await response.blob();
-            const url = window.URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `umowa-${data?.contract.number.replace(/\//g, '-') || 'document'}.pdf`;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            window.URL.revokeObjectURL(url);
+            downloadBlob(await response.blob(), `umowa-${data?.contract.number.replace(/\//g, '-') || 'document'}.pdf`);
         } catch (err) {
             setDownloadError(err instanceof Error ? err.message : tr.pdfErrorGeneric);
         } finally {
@@ -219,40 +210,18 @@ export default function PublicContractPage({ params }: PageProps) {
     };
 
     if (isLoading) {
-        return (
-            <div className="flex flex-col items-center justify-center py-24">
-                <div className="w-12 h-12 border-4 border-emerald-200 border-t-emerald-500 rounded-full animate-spin mb-6" />
-                <p className="text-slate-500 text-lg">{tr.loading}</p>
-            </div>
-        );
+        return <DocumentLoading label={tr.loading} spinnerClassName="border-emerald-200 border-t-emerald-500" />;
     }
 
     if (error === 'NOT_FOUND' || !data) {
-        return (
-            <div className="max-w-md mx-auto text-center py-24">
-                <div className="w-20 h-20 mx-auto mb-6 rounded-full bg-slate-100 flex items-center justify-center">
-                    <svg className="w-10 h-10 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M9.75 9.75l4.5 4.5m0-4.5l-4.5 4.5M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                    </svg>
-                </div>
-                <h1 className="text-2xl font-bold text-slate-900 mb-3">{tr.notFound}</h1>
-                <p className="text-slate-500">{tr.notFoundDesc}</p>
-            </div>
-        );
+        return <DocumentMessage variant="notFound" title={tr.notFound} message={tr.notFoundDesc} />;
     }
 
     if (error) {
         return (
-            <div className="max-w-md mx-auto text-center py-24">
-                <div className="w-20 h-20 mx-auto mb-6 rounded-full bg-red-100 flex items-center justify-center">
-                    <svg className="w-10 h-10 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
-                    </svg>
-                </div>
-                <h1 className="text-2xl font-bold text-slate-900 mb-3">{tr.errorTitle}</h1>
-                <p className="text-slate-500 mb-6">{error}</p>
+            <DocumentMessage variant="error" title={tr.errorTitle} message={error}>
                 <button onClick={() => loadContract(true)} className="px-6 py-3 bg-emerald-500 text-white font-medium rounded-xl hover:bg-emerald-600 transition-colors">{tr.retry}</button>
-            </div>
+            </DocumentMessage>
         );
     }
 
@@ -387,61 +356,13 @@ export default function PublicContractPage({ params }: PageProps) {
             </div>
 
             {/* HTML templates: full-page document rendered in iframe */}
-            {contract.templateType === 'short' ? (
+            {contract.templateType !== 'classic' ? (
                 <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
                     <div className="px-6 py-4 border-b border-slate-100">
                         <h2 className="text-lg font-semibold text-slate-900">Treść umowy</h2>
                     </div>
                     <iframe
-                        src={`/api/public/contracts/${token}/short/preview`}
-                        className="w-full border-0"
-                        style={{ height: '80vh', minHeight: 600 }}
-                        title="Treść umowy"
-                    />
-                </div>
-            ) : contract.templateType === 'services' ? (
-                <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-                    <div className="px-6 py-4 border-b border-slate-100">
-                        <h2 className="text-lg font-semibold text-slate-900">Treść umowy</h2>
-                    </div>
-                    <iframe
-                        src={`/api/public/contracts/${token}/services/preview`}
-                        className="w-full border-0"
-                        style={{ height: '80vh', minHeight: 600 }}
-                        title="Treść umowy"
-                    />
-                </div>
-            ) : contract.templateType === 'dedicated' ? (
-                <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-                    <div className="px-6 py-4 border-b border-slate-100">
-                        <h2 className="text-lg font-semibold text-slate-900">Treść umowy</h2>
-                    </div>
-                    <iframe
-                        src={`/api/public/contracts/${token}/dedicated/preview`}
-                        className="w-full border-0"
-                        style={{ height: '80vh', minHeight: 600 }}
-                        title="Treść umowy"
-                    />
-                </div>
-            ) : contract.templateType === 'sla' ? (
-                <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-                    <div className="px-6 py-4 border-b border-slate-100">
-                        <h2 className="text-lg font-semibold text-slate-900">Treść umowy</h2>
-                    </div>
-                    <iframe
-                        src={`/api/public/contracts/${token}/sla/preview`}
-                        className="w-full border-0"
-                        style={{ height: '80vh', minHeight: 600 }}
-                        title="Treść umowy"
-                    />
-                </div>
-            ) : contract.templateType === 'mobile' ? (
-                <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-                    <div className="px-6 py-4 border-b border-slate-100">
-                        <h2 className="text-lg font-semibold text-slate-900">Treść umowy</h2>
-                    </div>
-                    <iframe
-                        src={`/api/public/contracts/${token}/mobile/preview`}
+                        src={`/api/public/contracts/${token}/${contract.templateType}/preview`}
                         className="w-full border-0"
                         style={{ height: '80vh', minHeight: 600 }}
                         title="Treść umowy"
@@ -550,10 +471,6 @@ export default function PublicContractPage({ params }: PageProps) {
                             <div>
                                 <p className="text-xs font-medium text-slate-400 uppercase">{tr.signDate}</p>
                                 <p className="text-sm font-semibold text-emerald-700 mt-1">{formatDateTime(contract.signatureLog.signedAt)}</p>
-                            </div>
-                            <div>
-                                <p className="text-xs font-medium text-slate-400 uppercase">{tr.ipAddress}</p>
-                                <p className="text-sm font-semibold text-slate-900 mt-1">{contract.signatureLog.ipAddress}</p>
                             </div>
                         </div>
 

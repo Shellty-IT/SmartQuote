@@ -12,14 +12,14 @@ import {
 import type { ReactNode } from 'react';
 import { TemplateChoiceCard } from '@/components/ui';
 import { useTranslations } from '@/i18n';
-import type { TemplateType } from '../constants';
+import type { OfferDocumentTemplate } from '@/lib/document-pdf';
 
 interface StepTypeChoiceProps {
-    selectedType: TemplateType;
-    onSelect: (type: TemplateType) => void;
+    selectedType: OfferDocumentTemplate;
+    onSelect: (type: OfferDocumentTemplate) => void;
 }
 
-function OfferTemplatePreview({ type }: { type: TemplateType }) {
+function OfferTemplatePreview({ type }: { type: OfferDocumentTemplate }) {
     switch (type) {
         case 'classic':
             return (
@@ -206,7 +206,7 @@ export default function StepTypeChoice({ selectedType, onSelect }: StepTypeChoic
     const c = tr.typeChoice;
 
     const templates: Array<{
-        type: TemplateType;
+        type: OfferDocumentTemplate;
         label: string;
         description: string;
         icon: ReactNode;

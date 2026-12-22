@@ -8,7 +8,7 @@ const logger = createModuleLogger('resend-transport');
 
 const CONNECTION_TIMEOUT_MS = 10000;
 
-async function withTimeout<T>(promise: Promise<T>, message: string): Promise<T> {
+export async function withTimeout<T>(promise: Promise<T>, message: string): Promise<T> {
     return Promise.race([
         promise,
         new Promise<never>((_, reject) => setTimeout(() => reject(new Error(message)), CONNECTION_TIMEOUT_MS)),
@@ -30,11 +30,7 @@ export async function sendViaResend(
                 subject: mailOptions.subject,
                 html: mailOptions.html,
                 text: mailOptions.text,
-                attachments: mailOptions.attachments?.map((att) => ({
-                    filename: att.filename,
-                    content: att.content,
-                    contentType: att.contentType,
-                })),
+                attachments: mailOptions.attachments,
             }),
             'Przekroczono czas połączenia z Resend (10s)',
         );

@@ -88,36 +88,3 @@ export const updateStatusSchema = z.object({
     query: z.object({}).optional(),
     params: z.object({ id: z.string() }).optional(),
 });
-
-export const followUpQuerySchema = z.object({
-    page: z.coerce.number().min(1).optional().default(1),
-    limit: z.coerce.number().min(1).max(100).optional().default(10),
-    search: z.string().optional(),
-    status: followUpStatusEnum.optional(),
-    type: followUpTypeEnum.optional(),
-    priority: priorityEnum.optional(),
-    clientId: z.string().cuid().optional(),
-    offerId: z.string().cuid().optional(),
-    contractId: z.string().cuid().optional(),
-    dateFrom: z
-        .string()
-        .transform((val) => new Date(val))
-        .optional(),
-    dateTo: z
-        .string()
-        .transform((val) => new Date(val))
-        .optional(),
-    sortBy: z
-        .enum(['dueDate', 'createdAt', 'priority', 'status', 'title'])
-        .optional()
-        .default('dueDate'),
-    sortOrder: z.enum(['asc', 'desc']).optional().default('asc'),
-    overdue: z.coerce.boolean().optional(),
-    upcoming: z.coerce.number().min(1).max(30).optional(),
-});
-
-// Typy eksportowane - używaj bazowych schematów dla body
-export type CreateFollowUpInput = z.infer<typeof createFollowUpBodySchema>;
-export type UpdateFollowUpInput = z.infer<typeof updateFollowUpBodySchema>;
-export type UpdateStatusInput = z.infer<typeof updateStatusBodySchema>;
-export type FollowUpQueryInput = z.infer<typeof followUpQuerySchema>;

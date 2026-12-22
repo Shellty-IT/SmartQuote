@@ -3,10 +3,10 @@ import {
     offerPdfFilename,
     renderOfferHtml,
     type OfferTemplateModel,
-    type OfferTemplateType,
     type OwnerSettingsRecord,
     type StoredOfferRecord,
 } from './offer-templates'
+import type { OfferBlockTemplate } from './offer-block-registry'
 import { addDocumentActionLinks, publicDocumentUrl } from './document-action-links'
 import { applyPdfPreviewMode } from './print-preview'
 import { documentTemplateMismatch } from './template-guard'
@@ -54,7 +54,7 @@ async function loadOwnOffer(id: string): Promise<OwnOffer | Response> {
     return { stored, model: offerModelFromStored(stored, settings) }
 }
 
-export function createOfferPdfRoute(type: OfferTemplateType) {
+export function createOfferPdfRoute(type: OfferBlockTemplate) {
     return async (_req: Request, { params }: RouteContext): Promise<Response> => {
         const { id } = await params
         const offer = await loadOwnOffer(id)
@@ -75,7 +75,7 @@ export function createOfferPdfRoute(type: OfferTemplateType) {
     }
 }
 
-export function createOfferPreviewRoute(type: OfferTemplateType) {
+export function createOfferPreviewRoute(type: OfferBlockTemplate) {
     return async (_req: Request, { params }: RouteContext): Promise<Response> => {
         const { id } = await params
         const offer = await loadOwnOffer(id)

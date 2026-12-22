@@ -1,10 +1,16 @@
 // src/services/email/email-transport.ts
 import nodemailer from 'nodemailer';
 import { createModuleLogger } from '../../lib/logger';
-import { sendViaResend } from './resend-transport';
-import type { EmailLogStatus, EmailProviderConfig } from '../../types';
+import { sendViaResend, withTimeout } from './resend-transport';
+import type { EmailLogStatus, EmailProviderConfig, SmtpConfig } from '../../types';
 
 const logger = createModuleLogger('email-transport');
+
+export interface MailAttachment {
+    filename: string;
+    content: Buffer;
+    contentType: string;
+}
 
 export interface MailOptions {
     from: string;
@@ -12,7 +18,7 @@ export interface MailOptions {
     subject: string;
     html: string;
     text?: string;
-    attachments?: any[];
+    attachments?: MailAttachment[];
 }
 
 export function buildHtmlBody(text: string): string {
@@ -47,6 +53,30 @@ export function appendLinksToBody(body: string, linkLines: string[]): string {
     return `${body}\n\n${'─'.repeat(40)}\n${linkLines.join('\n')}`;
 }
 
+function createSmtpTransporter(smtpConfig: SmtpConfig) {
+    return nodemailer.createTransport({
+        host: smtpConfig.host,
+        port: smtpConfig.port,
+        secure: smtpConfig.port === 465,
+        auth: { user: smtpConfig.user, pass: smtpConfig.pass },
+        connectionTimeout: 10000,
+        greetingTimeout: 10000,
+        socketTimeout: 10000,
+    });
+}
+
+export async function testSmtpConnection(smtpConfig: SmtpConfig): Promise<{ success: boolean; error?: string }> {
+    const transporter = createSmtpTransporter(smtpConfig);
+    try {
+        await withTimeout(transporter.verify(), 'Przekroczono czas połączenia (10s)');
+        return { success: true };
+    } catch (err: unknown) {
+        return { success: false, error: err instanceof Error ? err.message : 'Nieznany błąd połączenia' };
+    } finally {
+        transporter.close();
+    }
+}
+
 export async function sendEmail(
     mailOptions: MailOptions,
     emailConfig: EmailProviderConfig,
@@ -56,15 +86,7 @@ export async function sendEmail(
     }
 
     const smtpConfig = emailConfig.config;
-    const transporter = nodemailer.createTransport({
-        host: smtpConfig.host,
-        port: smtpConfig.port,
-        secure: smtpConfig.port === 465,
-        auth: { user: smtpConfig.user, pass: smtpConfig.pass },
-        connectionTimeout: 10000,
-        greetingTimeout: 10000,
-        socketTimeout: 10000,
-    });
+    const transporter = createSmtpTransporter(smtpConfig);
 
     try {
         await transporter.sendMail({
@@ -78,9 +100,9 @@ export async function sendEmail(
         });
         logger.info({ to: mailOptions.to, host: smtpConfig.host }, 'Email sent successfully via user SMTP');
         return { status: 'SENT' };
-    } catch (err: any) {
+    } catch (err: unknown) {
         logger.error({ err, to: mailOptions.to, host: smtpConfig.host }, 'User SMTP send exception');
-        return { status: 'FAILED', errorMessage: err.message || 'Unknown error' };
+        return { status: 'FAILED', errorMessage: err instanceof Error ? err.message : 'Unknown error' };
     } finally {
         transporter.close();
     }

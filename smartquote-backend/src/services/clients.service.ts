@@ -3,21 +3,8 @@ import { ClientType } from '@prisma/client';
 import { clientsRepository, ClientsFilter } from '../repositories/clients.repository';
 import { ConflictError, NotFoundError } from '../errors/domain.errors';
 import { hasPrismaCode } from '../utils/prismaErrors';
+import { parseQueryInt } from '../utils/queryParsers';
 import type { CreateClientInput, UpdateClientInput, PaginationQuery } from '../types';
-
-const MAX_PAGE_LIMIT = 100;
-const DEFAULT_PAGE_LIMIT = 20;
-
-function parsePage(raw: string | undefined): number {
-    const n = parseInt(raw ?? '1', 10);
-    return Number.isNaN(n) || n < 1 ? 1 : n;
-}
-
-function parseLimit(raw: string | undefined): number {
-    const n = parseInt(raw ?? String(DEFAULT_PAGE_LIMIT), 10);
-    if (Number.isNaN(n) || n < 1) return DEFAULT_PAGE_LIMIT;
-    return Math.min(n, MAX_PAGE_LIMIT);
-}
 
 type ListClientsQuery = PaginationQuery & {
     type?: string;
@@ -34,8 +21,8 @@ export class ClientsService {
     }
 
     async findAll(userId: string, query: ListClientsQuery) {
-        const page = parsePage(query.page);
-        const limit = parseLimit(query.limit);
+        const page = parseQueryInt(query.page, 1);
+        const limit = parseQueryInt(query.limit, 20, 100);
         const skip = (page - 1) * limit;
 
         const filter: ClientsFilter = {
@@ -69,7 +56,7 @@ export class ClientsService {
             if (!deleted) throw new NotFoundError('Klient');
         } catch (error: unknown) {
             if (hasPrismaCode(error, 'P2003')) {
-                throw new ConflictError('Nie moĹĽna usunÄ…Ä‡ klienta powiÄ…zanego z ofertÄ… lub umowÄ…');
+                throw new ConflictError('Nie można usunąć klienta powiązanego z ofertą lub umową');
             }
             throw error;
         }

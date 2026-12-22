@@ -28,7 +28,6 @@ jest.mock('../repositories/offers.repository', () => ({
         createCommentWithInteraction: jest.fn(),
         findByPublicToken: jest.fn(),
         findByIdForEmail: jest.fn(),
-        findByIdForPDFAttachment: jest.fn(),
     },
     OffersRepository: jest.fn(),
 }));
@@ -40,7 +39,7 @@ jest.mock('../services/shared/postmortem.utils', () => ({
 jest.mock('../services/email', () => ({ emailService: { sendOfferEmail: jest.fn() } }));
 jest.mock('../services/settings.service', () => ({ getDecryptedSmtpConfig: jest.fn(), getUserEmailConfig: jest.fn() }));
 jest.mock('../services/pdf', () => ({ pdfService: { generateOfferPDF: jest.fn() } }));
-jest.mock('../utils/offerNumber', () => ({ generateOfferNumber: jest.fn().mockResolvedValue('OFF/2026/001') }));
+jest.mock('../utils/documentNumber', () => ({ generateOfferNumber: jest.fn().mockResolvedValue('OFF/2026/001') }));
 
 // ─── Contracts ───────────────────────────────────────────────────────────────
 
@@ -55,12 +54,10 @@ jest.mock('../repositories/contracts.repository', () => ({
         create: jest.fn(),
         findAll: jest.fn(),
         count: jest.fn(),
-        countByYear: jest.fn(),
         groupByStatus: jest.fn(),
         aggregateTotalGross: jest.fn(),
         findOfferForContract: jest.fn(),
         findByIdWithUser: jest.fn(),
-        findByIdForPDFAttachment: jest.fn(),
     },
     ContractsRepository: jest.fn(),
 }));

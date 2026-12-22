@@ -4,6 +4,7 @@
 
 import { useState, useEffect, use } from 'react';
 import { publicOffersApi, ApiError } from '@/lib/api';
+import { DocumentLoading, DocumentMessage } from '@/components/public/DocumentLoadStates';
 import type { PublicOfferData } from '@/types';
 import InteractiveOffer from '@/components/publicOffer/InteractiveOffer';
 import { useTranslations } from '@/i18n';
@@ -49,51 +50,23 @@ export default function PublicOfferPage({ params }: PageProps) {
     }, [token]);
 
     if (isLoading) {
-        return (
-            <div className="flex flex-col items-center justify-center py-24">
-                <div className="w-12 h-12 border-4 border-cyan-200 border-t-cyan-500 rounded-full animate-spin mb-6" />
-                <p className="text-slate-500 text-lg">{tr.loading}</p>
-            </div>
-        );
+        return <DocumentLoading label={tr.loading} spinnerClassName="border-cyan-200 border-t-cyan-500" />;
     }
 
     if (error === 'NOT_FOUND' || !data) {
-        return (
-            <div className="max-w-md mx-auto text-center py-24">
-                <div className="w-20 h-20 mx-auto mb-6 rounded-full bg-slate-100 flex items-center justify-center">
-                    <svg className="w-10 h-10 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M9.75 9.75l4.5 4.5m0-4.5l-4.5 4.5M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                    </svg>
-                </div>
-                <h1 className="text-2xl font-bold text-slate-900 mb-3">
-                    {tr.notFound}
-                </h1>
-                <p className="text-slate-500">
-                    {tr.notFoundDesc}
-                </p>
-            </div>
-        );
+        return <DocumentMessage variant="notFound" title={tr.notFound} message={tr.notFoundDesc} />;
     }
 
     if (error) {
         return (
-            <div className="max-w-md mx-auto text-center py-24">
-                <div className="w-20 h-20 mx-auto mb-6 rounded-full bg-red-100 flex items-center justify-center">
-                    <svg className="w-10 h-10 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
-                    </svg>
-                </div>
-                <h1 className="text-2xl font-bold text-slate-900 mb-3">
-                    {tr.error}
-                </h1>
-                <p className="text-slate-500 mb-6">{error === 'LOAD_ERROR' ? tr.loadError : error}</p>
+            <DocumentMessage variant="error" title={tr.error} message={error === 'LOAD_ERROR' ? tr.loadError : error}>
                 <button
                     onClick={() => window.location.reload()}
                     className="px-6 py-3 bg-cyan-500 text-white font-medium rounded-xl hover:bg-cyan-600 transition-colors"
                 >
                     {tr.tryAgain}
                 </button>
-            </div>
+            </DocumentMessage>
         );
     }
 

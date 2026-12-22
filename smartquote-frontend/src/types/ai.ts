@@ -33,29 +33,6 @@ export interface AIStats {
     monthlyRevenue: number;
 }
 
-export interface GeneratedOffer {
-    title: string;
-    items: {
-        name: string;
-        description?: string;
-        quantity: number;
-        unit: string;
-        unitPrice: number;
-        vatRate: number;
-    }[];
-    notes?: string;
-    validDays: number;
-}
-
-export interface ClientAnalysis {
-    score: number;
-    potential: 'wysoki' | 'średni' | 'niski';
-    summary: string;
-    recommendations: string[];
-    nextAction: string;
-    risks: string[];
-}
-
 export interface ChatData {
     message: string;
     suggestions?: string[];
@@ -142,18 +119,6 @@ export interface VariantHistoryStats {
     entries: VariantHistoryEntry[];
 }
 
-export interface PostMortemInsight {
-    outcome: string;
-    summary: string;
-    keyLessons: string[];
-    pricingInsight: string;
-    improvementSuggestions: string[];
-    industryNote: string | null;
-    selectedVariant?: string | null;
-    availableVariants?: string[];
-    variantHistory?: VariantHistoryStats;
-}
-
 export interface LatestInsightItem {
     id: string;
     offerId: string;
@@ -201,13 +166,4 @@ export interface PriceSuggestion {
     currency: string;
     reasoning: string;
     sources: PriceSuggestionSource[];
-}
-
-export interface InsightsListParams {
-    page?: number;
-    limit?: number;
-    outcome?: 'ACCEPTED' | 'REJECTED';
-    dateFrom?: string;
-    dateTo?: string;
-    search?: string;
 }

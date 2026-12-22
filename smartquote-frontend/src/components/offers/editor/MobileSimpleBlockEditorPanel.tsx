@@ -7,7 +7,7 @@ import { createSectionActions } from '@/lib/section-actions'
 
 import React from 'react'
 import { X, ArrowUp, ArrowDown, EyeOff, Eye } from 'lucide-react'
-import type { PanelView } from './MobileAppBlockEditorPanel'
+import type { EditorPanelView } from '@/hooks/useEditorPanel'
 import type { MobileSimpleBlocks, MobileSimpleSectionKey } from '@/lib/pdf/mobile-simple-blocks'
 import {
     CoverEditor,
@@ -142,7 +142,7 @@ function renderEditor(
 }
 
 interface MobileSimpleBlockEditorPanelProps {
-    view: PanelView
+    view: NonNullable<EditorPanelView<EditableMobileSimpleBlockKey>>
     blocks: MobileSimpleBlocks
     onChange: (b: MobileSimpleBlocks) => void
     onClose: () => void
@@ -157,8 +157,6 @@ export function MobileSimpleBlockEditorPanel({
     onClose,
     offerContext,
 }: MobileSimpleBlockEditorPanelProps) {
-    if (!view) return null
-
     if (view.kind === 'sections') {
         return (
             <MobileSimpleSectionManagerPanel
@@ -169,7 +167,7 @@ export function MobileSimpleBlockEditorPanel({
         )
     }
 
-    const key = view.key as EditableMobileSimpleBlockKey
+    const { key } = view
     const label = BLOCK_LABELS[key] ?? key
 
     return (

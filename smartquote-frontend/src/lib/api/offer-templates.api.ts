@@ -14,9 +14,6 @@ export const offerTemplatesApi = {
     get: (id: string) =>
         api.get<OfferTemplate>(`/offer-templates/${id}`),
 
-    getCategories: () =>
-        api.get<string[]>('/offer-templates/categories'),
-
     create: (data: CreateOfferTemplateInput) =>
         api.post<OfferTemplate>('/offer-templates', data),
 

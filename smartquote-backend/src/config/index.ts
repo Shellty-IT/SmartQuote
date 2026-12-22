@@ -43,11 +43,13 @@ function validateConfig() {
 
 const env = validateConfig();
 
+const withoutTrailingSlash = (url: string) => url.replace(/\/$/, '');
+
 export const config = {
     port: env.PORT,
     nodeEnv: env.NODE_ENV,
-    clientUrl: env.CLIENT_URL,
-    frontendUrl: env.FRONTEND_URL,
+    clientUrl: withoutTrailingSlash(env.CLIENT_URL),
+    frontendUrl: withoutTrailingSlash(env.FRONTEND_URL),
     jwtSecret: env.JWT_SECRET,
     databaseUrl: env.DATABASE_URL,
     saltRounds: 12,
@@ -64,7 +66,3 @@ export const config = {
 } as const;
 
 export const isDev = config.nodeEnv === 'development';
-export const isProd = config.nodeEnv === 'production';
-export const isTest = config.nodeEnv === 'test';
-
-export type Config = typeof config;

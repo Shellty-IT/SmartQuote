@@ -6,14 +6,7 @@ import { buildSupportHtml } from './support-html'
 import { buildMobileAppHtml } from './mobile-app-html'
 import { buildMobileSimpleHtml } from './mobile-simple-html'
 import { buildUniversalHtml } from './universal-html'
-import { mergeSupportWithDefaults, buildDefaultSupportBlocks } from './support-blocks'
-import { mergeMobileAppWithDefaults, buildDefaultMobileAppBlocks } from './mobile-app-blocks'
-import { mergeMobileSimpleWithDefaults, buildDefaultMobileSimpleBlocks } from './mobile-simple-blocks'
-import { mergeUniversalWithDefaults, buildDefaultUniversalBlocks } from './universal-blocks'
-
-export type OfferTemplateType =
-    | 'proposal' | 'shop' | 'website_v2' | 'website_v3'
-    | 'support' | 'mobile_app' | 'mobile_simple' | 'universal'
+import { mergeOfferBlocks, type OfferBlockTemplate } from './offer-block-registry'
 
 interface OfferCompany {
     name: string | null
@@ -190,49 +183,37 @@ interface OfferTemplate {
     render: (model: OfferTemplateModel) => string
 }
 
-const OFFER_TEMPLATES: Record<OfferTemplateType, OfferTemplate> = {
+const OFFER_TEMPLATES: Record<OfferBlockTemplate, OfferTemplate> = {
     proposal: { fileLabel: 'propozycja', render: model => buildProposalHtml(toDocumentData(model)) },
     shop: { fileLabel: 'sklep', render: model => buildShopHtml(toDocumentData(model)) },
     website_v2: { fileLabel: 'strona-v2', render: model => buildWebsiteV2Html(toDocumentData(model)) },
     website_v3: { fileLabel: 'strona-v3', render: model => buildWebsiteV3Html(toDocumentData(model)) },
     support: {
         fileLabel: 'wsparcie',
-        render: model => buildSupportHtml(
-            model.blocks ? mergeSupportWithDefaults(model.blocks) : buildDefaultSupportBlocks(),
-            toSummaryData(model),
-        ),
+        render: model => buildSupportHtml(mergeOfferBlocks.support(model.blocks), toSummaryData(model)),
     },
     mobile_app: {
         fileLabel: 'mobile-app',
-        render: model => buildMobileAppHtml(
-            model.blocks ? mergeMobileAppWithDefaults(model.blocks) : buildDefaultMobileAppBlocks(),
-            toSummaryData(model),
-        ),
+        render: model => buildMobileAppHtml(mergeOfferBlocks.mobile_app(model.blocks), toSummaryData(model)),
     },
     mobile_simple: {
         fileLabel: 'mobile-simple',
-        render: model => buildMobileSimpleHtml(
-            model.blocks ? mergeMobileSimpleWithDefaults(model.blocks) : buildDefaultMobileSimpleBlocks(),
-            toSummaryData(model),
-        ),
+        render: model => buildMobileSimpleHtml(mergeOfferBlocks.mobile_simple(model.blocks), toSummaryData(model)),
     },
     universal: {
         fileLabel: 'universal',
-        render: model => buildUniversalHtml(
-            model.blocks ? mergeUniversalWithDefaults(model.blocks) : buildDefaultUniversalBlocks(),
-            toSummaryData(model),
-        ),
+        render: model => buildUniversalHtml(mergeOfferBlocks.universal(model.blocks), toSummaryData(model)),
     },
 }
 
-export function isOfferTemplateType(value: unknown): value is OfferTemplateType {
+export function isOfferTemplateType(value: unknown): value is OfferBlockTemplate {
     return typeof value === 'string' && Object.hasOwn(OFFER_TEMPLATES, value)
 }
 
-export function renderOfferHtml(type: OfferTemplateType, model: OfferTemplateModel): string {
+export function renderOfferHtml(type: OfferBlockTemplate, model: OfferTemplateModel): string {
     return OFFER_TEMPLATES[type].render(model)
 }
 
-export function offerPdfFilename(type: OfferTemplateType, number: string): string {
+export function offerPdfFilename(type: OfferBlockTemplate, number: string): string {
     return `Oferta_${number.replace(/\//g, '-')}_${OFFER_TEMPLATES[type].fileLabel}.pdf`
 }

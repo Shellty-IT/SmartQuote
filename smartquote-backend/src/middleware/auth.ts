@@ -91,21 +91,3 @@ export async function authenticate(
         next(err);
     }
 }
-
-export function authorize(...roles: string[]) {
-    return (req: AuthenticatedRequest, _res: Response, next: NextFunction): void => {
-        try {
-            if (!req.user) {
-                throw new UnauthorizedError('Nie zalogowano');
-            }
-
-            if (roles.length > 0 && !roles.includes(req.user.role)) {
-                throw new UnauthorizedError('Brak uprawnień do wykonania tej operacji');
-            }
-
-            next();
-        } catch (err) {
-            next(err);
-        }
-    };
-}

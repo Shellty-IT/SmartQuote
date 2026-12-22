@@ -1,4 +1,6 @@
 // src/services/email/templates.ts
+import { followUpTypeLabels, priorityLabels } from '../../utils/followUpLabels';
+
 export interface OfferEmailData {
     readonly offerNumber: string;
     readonly offerTitle: string;
@@ -166,22 +168,6 @@ function priceRow(label: string, value: string, color: string): string {
 </td></tr>`;
 }
 
-const TYPE_LABELS: Record<string, string> = {
-    CALL: 'Telefon',
-    EMAIL: 'Email',
-    MEETING: 'Spotkanie',
-    TASK: 'Zadanie',
-    REMINDER: 'Przypomnienie',
-    OTHER: 'Inne',
-};
-
-const PRIORITY_LABELS: Record<string, string> = {
-    URGENT: 'Pilny',
-    HIGH: 'Wysoki',
-    MEDIUM: 'Średni',
-    LOW: 'Niski',
-};
-
 const PRIORITY_COLORS: Record<string, { bg: string; text: string; border: string }> = {
     URGENT: { bg: '#fef2f2', text: '#991b1b', border: '#fecaca' },
     HIGH: { bg: '#fff7ed', text: '#9a3412', border: '#fed7aa' },
@@ -344,8 +330,8 @@ ${sellerSignature(data.sellerName, data.companyName)}`);
     },
 
     followUpReminder(data: FollowUpReminderEmailData, url: string) {
-        const typeLabel = TYPE_LABELS[data.type] ?? data.type;
-        const priorityLabel = PRIORITY_LABELS[data.priority] ?? data.priority;
+        const typeLabel = followUpTypeLabels[data.type] ?? data.type;
+        const priorityLabel = priorityLabels[data.priority] ?? data.priority;
         const pColor = PRIORITY_COLORS[data.priority] ?? PRIORITY_COLORS.MEDIUM;
 
         const contextLines: string[] = [];

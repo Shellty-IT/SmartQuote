@@ -2185,7 +2185,6 @@ export const en = {
         colPrice: 'Price',
         totalGrossLabel: 'GROSS TOTAL:',
         signCertificate: 'Contract signature certificate',
-        ipAddress: 'IP Address',
         generatingPdf: 'Generating PDF...',
         contactContractor: 'Contact contractor',
         emailSubject: 'Contract {number}',

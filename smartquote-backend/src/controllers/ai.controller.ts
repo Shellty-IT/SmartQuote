@@ -5,7 +5,6 @@ import { aiService } from '../services/ai';
 import { getAlerts } from '../services/alerts.service';
 import { successResponse, paginatedResponse } from '../utils/apiResponse';
 import { parseQueryInt } from '../utils/queryParsers';
-import { ValidationError } from '../errors/domain.errors';
 
 export class AIController {
     async chat(req: AuthenticatedRequest, res: Response, next: NextFunction) {
@@ -22,10 +21,7 @@ export class AIController {
 
     async generateOffer(req: AuthenticatedRequest, res: Response, next: NextFunction) {
         try {
-            const userId = req.user!.id;
-            const { description } = req.body;
-
-            const offer = await aiService.generateOffer(userId, description);
+            const offer = await aiService.generateOffer(req.body.description);
             return successResponse(res, offer);
         } catch (err) {
             next(err);
@@ -50,10 +46,9 @@ export class AIController {
 
     async generateEmail(req: AuthenticatedRequest, res: Response, next: NextFunction) {
         try {
-            const userId = req.user!.id;
             const { type, clientName, offerTitle, customContext } = req.body;
 
-            const email = await aiService.generateEmail(userId, type, {
+            const email = await aiService.generateEmail(type, {
                 clientName,
                 offerTitle,
                 customContext,

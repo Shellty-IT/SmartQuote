@@ -1,6 +1,5 @@
 // src/services/ai/price-insight.service.ts
 import { GoogleGenAI } from '@google/genai';
-import { Decimal } from '@prisma/client/runtime/library';
 import { AIRepository } from '../../repositories/ai.repository';
 import { MemoryCache, buildCacheKey, CACHE_TTL } from '../../lib/cache';
 import { Logger } from 'pino';

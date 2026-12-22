@@ -33,9 +33,9 @@ export async function validateOwnedRelations(
 
     const [client, offer, contract, lead, template] = await Promise.all(checks);
 
-    if (relations.clientId && !client) throw new ValidationError('NieprawidĹ‚owe powiÄ…zanie z klientem');
-    if (relations.offerId && !offer) throw new ValidationError('NieprawidĹ‚owe powiÄ…zanie z ofertÄ…');
-    if (relations.contractId && !contract) throw new ValidationError('NieprawidĹ‚owe powiÄ…zanie z umowÄ…');
-    if (relations.leadId && !lead) throw new ValidationError('NieprawidĹ‚owe powiÄ…zanie z leadem');
-    if (relations.templateId && !template) throw new ValidationError('NieprawidĹ‚owe powiÄ…zanie z szablonem');
+    if (relations.clientId && !client) throw new ValidationError('Nieprawidłowe powiązanie z klientem');
+    if (relations.offerId && !offer) throw new ValidationError('Nieprawidłowe powiązanie z ofertą');
+    if (relations.contractId && !contract) throw new ValidationError('Nieprawidłowe powiązanie z umową');
+    if (relations.leadId && !lead) throw new ValidationError('Nieprawidłowe powiązanie z leadem');
+    if (relations.templateId && !template) throw new ValidationError('Nieprawidłowe powiązanie z szablonem');
 }
