@@ -16,6 +16,7 @@ import {
 import { NotFoundError, ValidationError } from '../errors/domain.errors';
 import { pdfService } from './pdf';
 import { mapToPDFContract } from './pdf/data-mapper';
+import { calculateItemTotals } from './shared/offer-calculations';
 import { generateContractNumber } from '../utils/documentNumber';
 import { retryOnUniqueViolation } from '../utils/prismaErrors';
 
@@ -38,11 +39,7 @@ function calculateItem(item: ContractItemInput): ContractItemData {
     const vatRate = Number(item.vatRate ?? 23);
     const discount = Number(item.discount ?? 0);
 
-    const netBeforeDiscount = quantity * unitPrice;
-    const discountAmount = netBeforeDiscount * (discount / 100);
-    const totalNet = netBeforeDiscount - discountAmount;
-    const totalVat = totalNet * (vatRate / 100);
-    const totalGross = totalNet + totalVat;
+    const totals = calculateItemTotals({ quantity, unitPrice, vatRate, discount });
 
     return {
         name: item.name,
@@ -52,9 +49,9 @@ function calculateItem(item: ContractItemInput): ContractItemData {
         unitPrice,
         vatRate,
         discount,
-        totalNet,
-        totalVat,
-        totalGross,
+        totalNet: totals.totalNet.toNumber(),
+        totalVat: totals.totalVat.toNumber(),
+        totalGross: totals.totalGross.toNumber(),
         position: item.position ?? 0,
     };
 }
