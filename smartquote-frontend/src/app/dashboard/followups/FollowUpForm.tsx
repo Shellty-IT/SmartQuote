@@ -13,15 +13,15 @@ const EDITABLE_STATUSES = ['PENDING', 'COMPLETED', 'CANCELLED'] as const;
 
 export interface FollowUpFormData {
     title: string;
-    description?: string;
+    description?: string | null;
     type: FollowUpType;
     status?: FollowUpStatus;
     priority?: Priority;
     dueDate: string;
-    notes?: string;
-    clientId?: string;
-    offerId?: string;
-    contractId?: string;
+    notes?: string | null;
+    clientId?: string | null;
+    offerId?: string | null;
+    contractId?: string | null;
 }
 
 interface FollowUpFormProps {
@@ -88,8 +88,8 @@ export function FollowUpForm({ initialData, title, subtitle, submitLabel, onSubm
 
         try {
             const { title, type, dueDate, ...optional } = formData;
-            const filled = Object.fromEntries(Object.entries(optional).filter(([, value]) => value));
-            await onSubmit({ title, type, dueDate, ...filled });
+            const emptyAsNull = Object.fromEntries(Object.entries(optional).map(([key, value]) => [key, value || null]));
+            await onSubmit({ title, type, dueDate, ...emptyAsNull });
         } catch (err) {
             setError(err instanceof Error ? err.message : tr.unexpectedError);
         } finally {

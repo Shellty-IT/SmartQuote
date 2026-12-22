@@ -52,4 +52,24 @@ describe('Follow-ups integration', () => {
         expect(await getStatus(owner, ownId)).toBe('OVERDUE');
         expect(await getStatus(otherUser, foreignId)).toBe('PENDING');
     });
+
+    it('clears optional fields sent as null', async () => {
+        const created = await apiRequest<{ id: string }>(server.baseUrl, 'POST', '/api/followups', {
+            token: owner.token,
+            body: {
+                title: 'Oferta', type: 'CALL', dueDate: '2030-01-01', description: 'Opis', notes: 'Notatka', clientId: null,
+            },
+        });
+        expect(created.status).toBe(201);
+
+        const res = await apiRequest<{ description: string | null; notes: string | null; clientId: string | null }>(
+            server.baseUrl,
+            'PUT',
+            `/api/followups/${created.body.data!.id}`,
+            { token: owner.token, body: { description: null, notes: null, clientId: null, offerId: null, contractId: null } },
+        );
+
+        expect(res.status).toBe(200);
+        expect(res.body.data).toMatchObject({ description: null, notes: null, clientId: null });
+    });
 });
