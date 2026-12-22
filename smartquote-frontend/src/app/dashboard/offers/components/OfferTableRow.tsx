@@ -5,7 +5,7 @@ import StatusBadge from '@/components/ui/StatusBadge';
 import { formatDate, formatCurrency, getInitials, cn } from '@/lib/utils';
 import { useTranslations } from '@/i18n';
 import type { Offer } from '@/types';
-import { resolveTemplatePrice } from '@/lib/offer-template-price';
+import { getOfferSummary } from '../offer-summary';
 
 interface OfferTableRowProps {
     offer: Offer;
@@ -19,17 +19,7 @@ interface OfferTableRowProps {
 export function OfferTableRow({ offer, onView, onEdit, onDuplicate, onDelete, onCopyLink }: OfferTableRowProps) {
     const tr = useTranslations('offerDetail');
     const commonTr = useTranslations('common');
-    const templatePrice = resolveTemplatePrice(offer.blocks, offer.templateType);
-    const totalGross = templatePrice?.gross ?? Number(offer.totalGross);
-    const totalNet = templatePrice?.net ?? Number(offer.totalNet);
-    const recipient = offer.client ?? offer.lead;
-
-    const isExpired =
-        offer.validUntil &&
-        new Date(offer.validUntil) < new Date() &&
-        !['EXPIRED', 'ACCEPTED', 'REJECTED'].includes(offer.status);
-
-    const hasInvoice = !!offer.invoiceSentAt;
+    const { totalGross, totalNet, recipient, isExpired, hasInvoice } = getOfferSummary(offer);
 
     const actions = [
         { Icon: Eye,    fn: onView,      title: tr.details.title, hover: 'hover:text-primary' },

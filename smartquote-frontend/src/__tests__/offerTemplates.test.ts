@@ -5,10 +5,10 @@ import {
     offerModelFromStored,
     offerPdfFilename,
     renderOfferHtml,
-    type OfferTemplateType,
     type PublicOfferRecord,
     type StoredOfferRecord,
 } from '@/lib/pdf/offer-templates'
+import type { OfferBlockTemplate } from '@/lib/pdf/offer-block-registry'
 import { formatMoney } from '@/lib/pdf/money'
 
 const storedOffer: StoredOfferRecord = {
@@ -50,7 +50,7 @@ const publicOffer: PublicOfferRecord = {
     },
 }
 
-const ALL_TYPES: OfferTemplateType[] = [
+const ALL_TYPES: OfferBlockTemplate[] = [
     'proposal', 'shop', 'website_v2', 'website_v3', 'support', 'mobile_app', 'mobile_simple', 'universal',
 ]
 

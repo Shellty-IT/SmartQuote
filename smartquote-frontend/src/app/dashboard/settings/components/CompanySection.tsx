@@ -20,20 +20,8 @@ const PRESET_COLORS = [
     '#10b981','#14b8a6',
 ];
 
-export default function CompanySection({ company, onUpdate }: Props) {
-    const tr = useTranslations('settings');
-    const commonTr = useTranslations('common');
-
-    const [isEditing, setIsEditing] = useState(false);
-    const [isSaving, setIsSaving] = useState(false);
-    const [uploadingLogo, setUploadingLogo] = useState<'light' | 'dark' | null>(null);
-    const [success, setSuccess] = useState(false);
-    const [logoError, setLogoError] = useState('');
-    const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-    const [currentLogoLight, setCurrentLogoLight] = useState(company.logoLight || company.logo || '');
-    const [currentLogoDark, setCurrentLogoDark] = useState(company.logoDark || '');
-    const [cropLogo, setCropLogo] = useState<{ variant: 'light' | 'dark'; file: File } | null>(null);
-    const [formData, setFormData] = useState<UpdateCompanyInfoInput>({
+function toFormData(company: CompanyInfo): UpdateCompanyInfoInput {
+    return {
         name: company.name || '',
         nip: company.nip || '',
         regon: company.regon || '',
@@ -50,7 +38,23 @@ export default function CompanySection({ company, onUpdate }: Props) {
         defaultTerms: company.defaultTerms || '',
         defaultNotes: company.defaultNotes || '',
         primaryColor: company.primaryColor || '',
-    });
+    };
+}
+
+export default function CompanySection({ company, onUpdate }: Props) {
+    const tr = useTranslations('settings');
+    const commonTr = useTranslations('common');
+
+    const [isEditing, setIsEditing] = useState(false);
+    const [isSaving, setIsSaving] = useState(false);
+    const [uploadingLogo, setUploadingLogo] = useState<'light' | 'dark' | null>(null);
+    const [success, setSuccess] = useState(false);
+    const [logoError, setLogoError] = useState('');
+    const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+    const [currentLogoLight, setCurrentLogoLight] = useState(company.logoLight || company.logo || '');
+    const [currentLogoDark, setCurrentLogoDark] = useState(company.logoDark || '');
+    const [cropLogo, setCropLogo] = useState<{ variant: 'light' | 'dark'; file: File } | null>(null);
+    const [formData, setFormData] = useState(() => toFormData(company));
 
     const logoLightInputRef = useRef<HTMLInputElement>(null);
     const logoDarkInputRef = useRef<HTMLInputElement>(null);
@@ -106,14 +110,7 @@ export default function CompanySection({ company, onUpdate }: Props) {
     };
 
     const handleCancel = () => {
-        setFormData({
-            name: company.name || '', nip: company.nip || '', regon: company.regon || '',
-            address: company.address || '', city: company.city || '', postalCode: company.postalCode || '',
-            country: company.country || '', phone: company.phone || '', email: company.email || '',
-            website: company.website || '', bankName: company.bankName || '', bankAccount: company.bankAccount || '',
-            defaultPaymentDays: company.defaultPaymentDays || 14, defaultTerms: company.defaultTerms || '',
-            defaultNotes: company.defaultNotes || '', primaryColor: company.primaryColor || '',
-        });
+        setFormData(toFormData(company));
         setIsEditing(false);
     };
 

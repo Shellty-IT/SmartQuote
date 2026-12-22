@@ -676,13 +676,3 @@ export function buildContractServicesHtml(
 ${editorMode ? buildEditorScript() : ''}`,
     })
 }
-
-export function buildContractServicesHtmlFromSaved(
-    savedBlocks: unknown,
-    options: ContractServicesHtmlOptions = {},
-): string {
-    return buildContractServicesHtml(
-        savedBlocks as Partial<ContractServicesBlocks> | null | undefined,
-        options,
-    )
-}

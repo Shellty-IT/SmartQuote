@@ -1,6 +1,6 @@
 // src/app/dashboard/offers/[id]/hooks/useOfferDetail.ts
 
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useOffer, useOfferAnalytics, useOfferComments } from '@/hooks/useOffers';
 import { offersApi, ai, ksefApi } from '@/lib/api';
@@ -13,7 +13,9 @@ import type { Tab } from '../constants';
 import type { OfferStatus } from '@/types';
 import type { ObserverInsight, ClosingStrategy } from '@/types/ai';
 import type { KsefAvailability } from '@/types/ksef.types';
-import { downloadOfferDocument, previewOfferDocument } from '@/lib/document-pdf';
+import { usePdfPreview } from '@/hooks/usePdfPreview';
+import { downloadOfferDocument, offerFilename } from '@/lib/document-pdf';
+import { downloadBlob } from '@/lib/utils';
 
 export function useOfferDetail(offerId: string) {
     const router = useRouter();
@@ -33,11 +35,7 @@ export function useOfferDetail(offerId: string) {
     const [deleteModal, setDeleteModal] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
     const [isDownloadingPDF, setIsDownloadingPDF] = useState(false);
-    const [isPreviewingPDF, setIsPreviewingPDF] = useState(false);
-    const [pdfPreviewOpen, setPdfPreviewOpen] = useState(false);
-    const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
-    const [pdfPreviewError, setPdfPreviewError] = useState<string | null>(null);
-    const [pdfPreviewFrameType, setPdfPreviewFrameType] = useState<'pdf' | 'html'>('pdf');
+    const pdfPreview = usePdfPreview();
     const [publishDialogOpen, setPublishDialogOpen] = useState(false);
     const [newComment, setNewComment] = useState('');
 
@@ -177,15 +175,7 @@ export function useOfferDetail(offerId: string) {
         if (!offer) return;
         setIsDownloadingPDF(true);
         try {
-            const blob = await downloadOfferDocument(offer.id, offer.templateType);
-            const url = window.URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = `Oferta_${offer.number.replace(/\//g, '-')}.pdf`;
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-            window.URL.revokeObjectURL(url);
+            downloadBlob(await downloadOfferDocument(offer.id, offer.templateType), offerFilename(offer.number));
             toast.success(tr.toasts.pdfDownloaded, offer.number);
         } catch (err) {
             toast.error(tr.toasts.pdfError, err instanceof Error ? err.message : commonTr.errorTitle);
@@ -196,42 +186,15 @@ export function useOfferDetail(offerId: string) {
 
     const handlePreviewPDF = async () => {
         if (!offer) return;
-        setIsPreviewingPDF(true);
-        setPdfPreviewError(null);
-        try {
-            const preview = await previewOfferDocument(offer.id, offer.templateType);
-            setPdfPreviewFrameType(preview.frameType);
-            setPdfPreviewUrl((currentUrl) => {
-                if (currentUrl?.startsWith('blob:')) window.URL.revokeObjectURL(currentUrl);
-                return preview.frameType === 'html' ? preview.url : window.URL.createObjectURL(preview.blob);
-            });
-            setPdfPreviewOpen(true);
-        } catch (err) {
-            const message = err instanceof Error ? err.message : commonTr.errorTitle;
-            setPdfPreviewError(message);
-            setPdfPreviewOpen(true);
-            toast.error(tr.toasts.pdfError, message);
-        } finally {
-            setIsPreviewingPDF(false);
-        }
+        await pdfPreview.open(
+            () => downloadOfferDocument(offer.id, offer.templateType),
+            (err) => {
+                const message = err instanceof Error ? err.message : commonTr.errorTitle;
+                toast.error(tr.toasts.pdfError, message);
+                return message;
+            },
+        );
     };
-
-    const handleClosePdfPreview = useCallback(() => {
-        setPdfPreviewOpen(false);
-        setPdfPreviewError(null);
-        setPdfPreviewUrl((currentUrl) => {
-            if (currentUrl) window.URL.revokeObjectURL(currentUrl);
-            return null;
-        });
-    }, []);
-
-    useEffect(() => {
-        return () => {
-            if (pdfPreviewUrl) {
-                window.URL.revokeObjectURL(pdfPreviewUrl);
-            }
-        };
-    }, [pdfPreviewUrl]);
 
     const handlePublished = () => {
         refresh();
@@ -267,11 +230,7 @@ export function useOfferDetail(offerId: string) {
         setDeleteModal,
         isDeleting,
         isDownloadingPDF,
-        isPreviewingPDF,
-        pdfPreviewOpen,
-        pdfPreviewUrl,
-        pdfPreviewError,
-        pdfPreviewFrameType,
+        pdfPreview,
         publishDialogOpen,
         setPublishDialogOpen,
         newComment,
@@ -307,7 +266,6 @@ export function useOfferDetail(offerId: string) {
         handleDelete,
         handleDuplicate,
         handlePreviewPDF,
-        handleClosePdfPreview,
         handleDownloadPDF,
         handlePublished,
         handleAddSellerComment,

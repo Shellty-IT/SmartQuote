@@ -20,5 +20,3 @@ export interface UpdateLeadInput extends Partial<CreateLeadInput> { status?: Lea
 export interface ConvertLeadInput { name?: string; email?: string | null; phone?: string | null; company?: string | null; nip?: string | null; }
 
 export interface LeadsStats { total: number; byStatus: Record<LeadStatus, number>; }
-
-export interface PaginatedLeads { leads: Lead[]; total: number; page: number; limit: number; }

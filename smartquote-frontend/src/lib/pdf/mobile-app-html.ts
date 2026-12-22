@@ -3,6 +3,7 @@
 // Design: deep indigo #1E1B4B + rose #F43F5E + indigo-light #818CF8, Outfit font.
 
 import { buildHtmlDocument, escapeHtml as esc, safeHref, safeImageSrc } from './html-shell'
+import { checkIcon } from './icons'
 import { withPageBreakAfter } from './section-layout'
 import type {
     MobileAppBlocks,
@@ -31,14 +32,6 @@ export interface MobileAppOfferData {
 function editorWrap(editorMode: boolean, key: string, inner: string): string {
     if (!editorMode) return inner
     return `<div class="sq-block" data-block-key="${key}" onclick="window.parent.postMessage({type:'sq:editBlock',blockKey:'${key}'},\'*\')" title="Kliknij, aby edytować">${inner}</div>`
-}
-
-// Puppeteer PDF generation only embeds the WOFF subset in embedded-fonts.ts, whose
-// unicode-range excludes the Dingbats block (U+2700-27BF) — a bare "✓" character
-// (literal or as an HTML numeric entity) renders blank in the exported PDF even though
-// it shows fine in the live browser preview. Use an inline SVG stroke instead.
-function checkIcon(color: string, size = 13): string {
-    return `<svg viewBox="0 0 16 16" width="${size}" height="${size}" fill="none" style="flex-shrink:0;"><path d="M3 8.5l3.2 3.2L13 4.5" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`
 }
 
 // ── CSS ───────────────────────────────────────────────────────────────────────

@@ -7,6 +7,17 @@ export function cn(...inputs: ClassValue[]) {
     return twMerge(clsx(inputs));
 }
 
+export function downloadBlob(blob: Blob, filename: string): void {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+}
+
 export function formatCurrency(amount: number, currency = 'PLN'): string {
     return new Intl.NumberFormat('pl-PL', {
         style: 'currency',
@@ -49,19 +60,6 @@ export function formatRelativeTime(date: string | Date): string {
     return formatDate(date);
 }
 
-export function getStatusConfig(status: string) {
-    const config: Record<string, { label: string; color: string; bgColor: string }> = {
-        DRAFT: { label: 'Draft', color: 'text-slate-600', bgColor: 'bg-slate-100' },
-        SENT: { label: 'Sent', color: 'text-blue-700', bgColor: 'bg-blue-100' },
-        VIEWED: { label: 'Opened', color: 'text-cyan-700', bgColor: 'bg-cyan-100' },
-        NEGOTIATION: { label: 'Negotiation', color: 'text-amber-700', bgColor: 'bg-amber-100' },
-        ACCEPTED: { label: 'Accepted', color: 'text-emerald-700', bgColor: 'bg-emerald-100' },
-        REJECTED: { label: 'Rejected', color: 'text-red-700', bgColor: 'bg-red-100' },
-        EXPIRED: { label: 'Expired', color: 'text-gray-700', bgColor: 'bg-gray-100' },
-    };
-    return config[status] || { label: status, color: 'text-slate-600', bgColor: 'bg-slate-100' };
-}
-
 export function getInitials(name: string): string {
     return name
         .split(' ')
@@ -69,31 +67,4 @@ export function getInitials(name: string): string {
         .join('')
         .toUpperCase()
         .slice(0, 2);
-}
-
-export function debounce<Args extends unknown[]>(
-    func: (...args: Args) => void,
-    wait: number
-): (...args: Args) => void {
-    let timeout: NodeJS.Timeout;
-    return (...args: Args) => {
-        clearTimeout(timeout);
-        timeout = setTimeout(() => func(...args), wait);
-    };
-}
-
-export function getContractStatusConfig(status: string): {
-    label: string;
-    color: string;
-    bgColor: string;
-} {
-    const configs: Record<string, { label: string; color: string; bgColor: string }> = {
-        DRAFT: { label: 'Draft', color: 'text-gray-700', bgColor: 'bg-gray-100' },
-        PENDING_SIGNATURE: { label: 'Pending signature', color: 'text-yellow-700', bgColor: 'bg-yellow-100' },
-        ACTIVE: { label: 'Active', color: 'text-green-700', bgColor: 'bg-green-100' },
-        COMPLETED: { label: 'Completed', color: 'text-blue-700', bgColor: 'bg-blue-100' },
-        TERMINATED: { label: 'Terminated', color: 'text-red-700', bgColor: 'bg-red-100' },
-        EXPIRED: { label: 'Expired', color: 'text-orange-700', bgColor: 'bg-orange-100' },
-    };
-    return configs[status] || { label: status, color: 'text-gray-700', bgColor: 'bg-gray-100' };
 }

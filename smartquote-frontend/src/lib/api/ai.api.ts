@@ -4,8 +4,6 @@ import { api } from './client';
 import type {
     ChatData,
     SuggestionsData,
-    GeneratedOffer,
-    ClientAnalysis,
     PriceInsightResult,
     ObserverInsight,
     ClosingStrategy,
@@ -27,38 +25,8 @@ export const ai = {
         return response.data as ChatData;
     },
 
-    generateOffer: async (description: string, clientId?: string): Promise<GeneratedOffer> => {
-        const response = await api.post<GeneratedOffer>('/ai/generate-offer', { description, clientId });
-        return response.data as GeneratedOffer;
-    },
-
-    generateEmail: async (
-        type: 'offer_send' | 'followup' | 'thank_you' | 'reminder',
-        clientName: string,
-        offerTitle?: string,
-        customContext?: string
-    ): Promise<{ email: string }> => {
-        const response = await api.post<{ email: string }>('/ai/generate-email', {
-            type,
-            clientName,
-            offerTitle,
-            customContext,
-        });
-        return response.data as { email: string };
-    },
-
-    analyzeClient: async (clientId: string): Promise<ClientAnalysis> => {
-        const response = await api.get<ClientAnalysis>(`/ai/analyze-client/${clientId}`);
-        return response.data as ClientAnalysis;
-    },
-
     getSuggestions: async (): Promise<SuggestionsData> => {
         const response = await api.get<SuggestionsData>('/ai/suggestions');
-        return response.data as SuggestionsData;
-    },
-
-    getContext: async (): Promise<SuggestionsData> => {
-        const response = await api.get<SuggestionsData>('/ai/context');
         return response.data as SuggestionsData;
     },
 

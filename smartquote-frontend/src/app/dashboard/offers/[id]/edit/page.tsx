@@ -13,7 +13,6 @@ import StepClient from '../../new/components/StepClient';
 import StepDetails from '../../new/components/StepDetails';
 import StepItems from '../../new/components/StepItems';
 import StepSummary from '../../new/components/StepSummary';
-import StepTemplate from '../../new/components/StepTemplate';
 import type { Offer } from '@/types';
 
 function TemplateEditRedirect({ offerId }: { offerId: string }) {
@@ -54,8 +53,6 @@ function EditOfferForm({ offer }: { offer: Offer }) {
         goBack,
         canProceed,
         handleSubmit,
-        proposalBlocks,
-        setProposalBlocks,
         router,
     } = useOfferForm({ initialData: offer });
 
@@ -105,19 +102,6 @@ function EditOfferForm({ offer }: { offer: Offer }) {
                         onAddItem={addItem}
                         onRemoveItem={removeItem}
                         onUpdateItem={updateItem}
-                    />
-                )}
-
-                {currentStep === 'template' && selectedClient && (
-                    <StepTemplate
-                        client={selectedClient}
-                        offerTitle={offerDetails.title}
-                        onTitleChange={(v) => updateDetails('title', v)}
-                        totalGross={totals.totalGross}
-                        currency={offer.currency ?? 'PLN'}
-                        paymentDays={offerDetails.paymentDays}
-                        blocks={proposalBlocks}
-                        onBlocksChange={setProposalBlocks}
                     />
                 )}
 

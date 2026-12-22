@@ -1,23 +1,22 @@
 // src/app/dashboard/contracts/[id]/page.tsx
 'use client';
 
-import { use, useState, useCallback, useEffect } from 'react';
+import { use, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useContract } from '@/hooks/useContracts';
+import { usePdfPreview } from '@/hooks/usePdfPreview';
 import { contractsApi } from '@/lib/api';
 import { Button, ConfirmDialog } from '@/components/ui';
 import StatusBadge from '@/components/ui/StatusBadge';
 import { PageLoader } from '@/components/ui/LoadingSpinner';
-import { formatCurrency, formatDate } from '@/lib/utils';
+import { cn, downloadBlob, formatCurrency, formatDate } from '@/lib/utils';
 import { useToast } from '@/contexts/ToastContext';
 import type { ContractStatus } from '@/types';
 import { useTranslations } from '@/i18n';
 import { PdfPreviewModal } from '@/components/pdf/PdfPreviewModal';
-import { downloadContractDocument, previewContractDocument } from '@/lib/document-pdf';
-import { getContractEditPath } from '@/lib/document-pdf';
+import { downloadContractDocument, getContractEditPath } from '@/lib/document-pdf';
 import { ContractTemplateTab } from './components/ContractTemplateTab';
-import { cn } from '@/lib/utils';
 import { NotesFeed } from '@/components/notes/NotesFeed';
 
 interface PageProps {
@@ -120,11 +119,7 @@ export default function ContractDetailsPage({ params }: PageProps) {
     const [isChangingStatus, setIsChangingStatus] = useState(false);
     const [isDownloading, setIsDownloading] = useState(false);
     const [isPublishing, setIsPublishing] = useState(false);
-    const [isPreviewing, setIsPreviewing] = useState(false);
-    const [pdfPreviewOpen, setPdfPreviewOpen] = useState(false);
-    const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
-    const [pdfPreviewError, setPdfPreviewError] = useState<string | null>(null);
-    const [pdfPreviewFrameType, setPdfPreviewFrameType] = useState<'pdf' | 'html'>('pdf');
+    const pdfPreview = usePdfPreview();
 
     const STATUS_ACTIONS: Record<ContractStatus, StatusAction[]> = {
         DRAFT: [
@@ -163,14 +158,7 @@ export default function ContractDetailsPage({ params }: PageProps) {
         setIsDownloading(true);
         try {
             const blob = await downloadContractDocument(contract.id, contract.templateType ?? 'classic');
-            const url = window.URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `umowa-${contract.number.replace(/\//g, '-')}.pdf`;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            window.URL.revokeObjectURL(url);
+            downloadBlob(blob, `umowa-${contract.number.replace(/\//g, '-')}.pdf`);
             toast.success(t.toasts.pdfDownloaded, `Umowa ${contract.number}`);
         } catch {
             toast.error(t.toasts.pdfError, t.toasts.pdfErrorDesc);
@@ -181,40 +169,15 @@ export default function ContractDetailsPage({ params }: PageProps) {
 
     const handlePreviewPdf = async () => {
         if (!contract) return;
-        setIsPreviewing(true);
-        setPdfPreviewError(null);
-        try {
-            const preview = await previewContractDocument(contract.id, contract.templateType ?? 'classic');
-            setPdfPreviewFrameType(preview.frameType);
-            setPdfPreviewUrl((current) => {
-                if (current?.startsWith('blob:')) window.URL.revokeObjectURL(current);
-                return preview.frameType === 'html' ? preview.url : window.URL.createObjectURL(preview.blob);
-            });
-            setPdfPreviewOpen(true);
-        } catch (err) {
-            const message = err instanceof Error ? err.message : t.toasts.pdfPreviewError;
-            setPdfPreviewError(message);
-            setPdfPreviewOpen(true);
-            toast.error(t.toasts.pdfError, message);
-        } finally {
-            setIsPreviewing(false);
-        }
+        await pdfPreview.open(
+            () => downloadContractDocument(contract.id, contract.templateType ?? 'classic'),
+            (err) => {
+                const message = err instanceof Error ? err.message : t.toasts.pdfPreviewError;
+                toast.error(t.toasts.pdfError, message);
+                return message;
+            },
+        );
     };
-
-    const handleClosePdfPreview = useCallback(() => {
-        setPdfPreviewOpen(false);
-        setPdfPreviewError(null);
-        setPdfPreviewUrl((current) => {
-            if (current) window.URL.revokeObjectURL(current);
-            return null;
-        });
-    }, []);
-
-    useEffect(() => {
-        return () => {
-            if (pdfPreviewUrl) window.URL.revokeObjectURL(pdfPreviewUrl);
-        };
-    }, [pdfPreviewUrl]);
 
     const handlePublish = async () => {
         if (!contract) return;
@@ -649,12 +612,12 @@ export default function ContractDetailsPage({ params }: PageProps) {
                                     {t.editContract}
                                 </Button>
                             </Link>
-                            <Button variant="outline" className="w-full" onClick={handlePreviewPdf} disabled={isPreviewing}>
+                            <Button variant="outline" className="w-full" onClick={handlePreviewPdf} disabled={pdfPreview.isLoading}>
                                 <svg className="w-5 h-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
                                 </svg>
-                                {isPreviewing ? t.generatingPdf : t.previewPdf}
+                                {pdfPreview.isLoading ? t.generatingPdf : t.previewPdf}
                             </Button>
                             <Button variant="outline" className="w-full" onClick={handleDownloadPdf} disabled={isDownloading}>
                                 <svg className="w-5 h-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -738,15 +701,14 @@ export default function ContractDetailsPage({ params }: PageProps) {
             />
 
             <PdfPreviewModal
-                isOpen={pdfPreviewOpen}
-                onClose={handleClosePdfPreview}
-                pdfUrl={pdfPreviewUrl}
-                error={pdfPreviewError}
+                isOpen={pdfPreview.isOpen}
+                onClose={pdfPreview.close}
+                pdfUrl={pdfPreview.url}
+                error={pdfPreview.error}
                 title={t.pdfPreview.title.replace('{number}', contract.number)}
                 frameTitle={t.pdfPreview.frameTitle}
                 openInNewTabLabel={t.pdfPreview.openInNewTab}
                 loadingLabel={t.pdfPreview.loading}
-                frameType={pdfPreviewFrameType}
             />
         </div>
     );

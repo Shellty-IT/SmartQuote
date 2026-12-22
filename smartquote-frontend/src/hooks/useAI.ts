@@ -8,8 +8,6 @@ import type {
     AIMessage,
     AISuggestion,
     AIStats,
-    GeneratedOffer,
-    ClientAnalysis,
     ChatData,
     SuggestionsData
 } from '@/types/ai';
@@ -91,53 +89,6 @@ export function useAI() {
 }
     }, []);
 
-    const generateOffer = useCallback(async (
-        description: string,
-        clientId?: string
-    ): Promise<GeneratedOffer | null> => {
-        setIsLoading(true);
-        try {
-            const data = await ai.generateOffer(description, clientId) as GeneratedOffer;
-            return data;
-        } catch {
-
-            return null;
-        } finally {
-            setIsLoading(false);
-        }
-    }, []);
-
-    const generateEmail = useCallback(async (
-        type: 'offer_send' | 'followup' | 'thank_you' | 'reminder',
-        clientName: string,
-        offerTitle?: string,
-        customContext?: string
-    ): Promise<string | null> => {
-        setIsLoading(true);
-        try {
-            const data = await ai.generateEmail(type, clientName, offerTitle, customContext) as { email: string };
-            return data.email;
-        } catch {
-
-            return null;
-        } finally {
-            setIsLoading(false);
-        }
-    }, []);
-
-    const analyzeClient = useCallback(async (clientId: string): Promise<ClientAnalysis | null> => {
-        setIsLoading(true);
-        try {
-            const data = await ai.analyzeClient(clientId) as ClientAnalysis;
-            return data;
-        } catch {
-
-            return null;
-        } finally {
-            setIsLoading(false);
-        }
-    }, []);
-
     const clearMessages = useCallback(async () => {
         setMessages([]);
         try {
@@ -153,9 +104,6 @@ export function useAI() {
         stats,
         sendMessage,
         fetchSuggestions,
-        generateOffer,
-        generateEmail,
-        analyzeClient,
         clearMessages,
     };
 }

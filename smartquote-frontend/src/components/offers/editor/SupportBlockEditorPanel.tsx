@@ -2,10 +2,9 @@
 // Side panel: per-block editor + section manager for the "Wsparcie" template.
 'use client'
 
-import { createSectionActions } from '@/lib/section-actions'
-
-import { useState } from 'react'
 import { X, ChevronUp, ChevronDown, Eye, EyeOff, Layers } from 'lucide-react'
+import type { EditorPanelView } from '@/hooks/useEditorPanel'
+import { createSectionActions } from '@/lib/section-actions'
 import { cn } from '@/lib/utils'
 import type { SupportBlocks, SupportSectionKey } from '@/lib/pdf/support-blocks'
 import type { OfferContext } from './block-editors'
@@ -60,7 +59,7 @@ interface SupportSectionManagerPanelProps {
     onClose: () => void
 }
 
-export function SupportSectionManagerPanel({ blocks, onChange, onClose }: SupportSectionManagerPanelProps) {
+function SupportSectionManagerPanel({ blocks, onChange, onClose }: SupportSectionManagerPanelProps) {
     const active = blocks.sections
     const removed = ALL_SECTIONS.filter(s => !active.includes(s))
     const pageBreakAfter = blocks.pageBreakAfter ?? []
@@ -166,26 +165,22 @@ export function SupportSectionManagerPanel({ blocks, onChange, onClose }: Suppor
 
 // ── Block editor panel ────────────────────────────────────────────────────────
 
-type PanelView = { kind: 'block'; key: EditableSupportBlockKey } | { kind: 'sections' } | null
-
 interface SupportBlockEditorPanelProps {
-    activeBlock: EditableSupportBlockKey | null
+    view: NonNullable<EditorPanelView<EditableSupportBlockKey>>
     blocks: SupportBlocks
     onChange: (b: SupportBlocks) => void
+    onSelectBlock: (key: EditableSupportBlockKey) => void
+    onOpenSections: () => void
     onClose: () => void
     offerContext?: OfferContext
 }
 
-export function SupportBlockEditorPanel({ activeBlock, blocks, onChange, onClose, offerContext }: SupportBlockEditorPanelProps) {
-    const [view, setView] = useState<PanelView>(activeBlock ? { kind: 'block', key: activeBlock } : null)
-
-    // sync when parent selects a block via iframe click
-    if (activeBlock && (view?.kind !== 'block' || view.key !== activeBlock)) {
-        setView({ kind: 'block', key: activeBlock })
+export function SupportBlockEditorPanel({
+    view, blocks, onChange, onSelectBlock, onOpenSections, onClose, offerContext,
+}: SupportBlockEditorPanelProps) {
+    if (view.kind === 'sections') {
+        return <SupportSectionManagerPanel blocks={blocks} onChange={onChange} onClose={onClose} />
     }
-
-    // extract before narrowing so the JSX can use it without a TS impossible-comparison error
-    const isSectionsView = view?.kind === 'sections'
 
     const renderEditor = (key: EditableSupportBlockKey) => {
         switch (key) {
@@ -208,33 +203,18 @@ export function SupportBlockEditorPanel({ activeBlock, blocks, onChange, onClose
         }
     }
 
-    if (isSectionsView) {
-        return (
-            <SupportSectionManagerPanel
-                blocks={blocks}
-                onChange={onChange}
-                onClose={() => setView(null)}
-            />
-        )
-    }
-
     return (
         <div className="flex h-full flex-col">
             {/* Header */}
             <div className="flex items-center justify-between border-b border-border px-4 py-3">
                 <span className="text-sm font-semibold">
-                    {view?.kind === 'block' ? BLOCK_LABELS[view.key] : 'Edytor sekcji'}
+                    {BLOCK_LABELS[view.key]}
                 </span>
                 <div className="flex items-center gap-1">
                     <button
                         type="button"
-                        onClick={() => setView({ kind: 'sections' })}
-                        className={cn(
-                            'flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors',
-                            isSectionsView
-                                ? 'bg-primary/10 text-primary'
-                                : 'text-muted-foreground hover:bg-muted',
-                        )}
+                        onClick={onOpenSections}
+                        className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors text-muted-foreground hover:bg-muted"
                         title="Zarządzaj sekcjami"
                     >
                         <Layers className="h-3.5 w-3.5" />
@@ -252,10 +232,10 @@ export function SupportBlockEditorPanel({ activeBlock, blocks, onChange, onClose
                     <button
                         key={key}
                         type="button"
-                        onClick={() => setView({ kind: 'block', key })}
+                        onClick={() => onSelectBlock(key)}
                         className={cn(
                             'flex-none rounded-t-md px-2.5 py-1.5 text-xs font-medium transition-colors border border-transparent border-b-0',
-                            view?.kind === 'block' && view.key === key
+                            view.key === key
                                 ? 'border-border bg-background text-foreground -mb-px'
                                 : 'text-muted-foreground hover:text-foreground',
                         )}
@@ -267,13 +247,7 @@ export function SupportBlockEditorPanel({ activeBlock, blocks, onChange, onClose
 
             {/* Editor */}
             <div className="flex-1 overflow-y-auto p-4">
-                {view?.kind === 'block' ? (
-                    renderEditor(view.key)
-                ) : (
-                    <p className="text-sm text-muted-foreground">
-                        Kliknij na sekcję w podglądzie lub wybierz zakładkę powyżej.
-                    </p>
-                )}
+                {renderEditor(view.key)}
             </div>
         </div>
     )

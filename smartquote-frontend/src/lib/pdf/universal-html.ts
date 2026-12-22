@@ -3,6 +3,7 @@
 // Design: navy #1B3A5C + gold #C9A84C, Outfit Variable font (no external network).
 
 import { buildHtmlDocument, escapeHtml as esc, safeHref, safeImageSrc } from './html-shell'
+import { checkIcon } from './icons'
 import { formatMoney, priceTypeLabel, resolveHeadlinePrice } from './money'
 import { withPageBreakAfter } from './section-layout'
 import type { UniversalBlocks, UniversalSectionKey } from './universal-blocks'
@@ -22,14 +23,6 @@ export interface UniversalOfferData {
     totalNet?: number
     totalGross?: number
     currency?: string
-}
-
-// Puppeteer PDF generation only embeds the WOFF subset in embedded-fonts.ts, whose
-// unicode-range excludes the Dingbats block (U+2700-27BF) — a bare "✓" character
-// renders blank in the exported PDF even though it shows fine in the live browser
-// preview. Use an inline SVG stroke instead so pros lists don't depend on glyph coverage.
-function checkIcon(color: string, size = 13): string {
-    return `<svg viewBox="0 0 16 16" width="${size}" height="${size}" fill="none" style="flex-shrink:0;"><path d="M3 8.5l3.2 3.2L13 4.5" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`
 }
 
 function editorWrap(editorMode: boolean, key: string, inner: string): string {

@@ -12,46 +12,23 @@ import type { Lead } from '@/types/lead.types';
 import type { Step } from '../new/constants';
 import type { ExtendedOfferItem, OfferDetails, OfferTotalsData } from '../new/types';
 import { emptyItem, defaultOfferDetails } from '../new/types';
-import { mergeWithDefaults, type ProposalBlocks } from '@/lib/pdf/proposal-blocks';
-import { mergeShopWithDefaults, buildDefaultShopBlocks, type ShopBlocks } from '@/lib/pdf/shop-blocks';
-import { mergeWebsiteV2WithDefaults, buildDefaultWebsiteV2Blocks, type WebsiteV2Blocks } from '@/lib/pdf/website-v2-blocks';
-import { mergeWebsiteV3WithDefaults, buildDefaultWebsiteV3Blocks, type WebsiteV3Blocks } from '@/lib/pdf/website-v3-blocks';
-import { mergeSupportWithDefaults, buildDefaultSupportBlocks, type SupportBlocks } from '@/lib/pdf/support-blocks';
-import { mergeMobileAppWithDefaults, buildDefaultMobileAppBlocks, type MobileAppBlocks } from '@/lib/pdf/mobile-app-blocks';
-import { mergeMobileSimpleWithDefaults, buildDefaultMobileSimpleBlocks, type MobileSimpleBlocks } from '@/lib/pdf/mobile-simple-blocks';
-import { mergeUniversalWithDefaults, buildDefaultUniversalBlocks, type UniversalBlocks } from '@/lib/pdf/universal-blocks';
+import type { OfferDocumentTemplate } from '@/lib/document-pdf';
+import { loadClassicOfferSettings, loadDefaultOfferBlocks } from '@/lib/default-templates';
+import type { OfferBlocks, OfferBlockTemplate } from '@/lib/pdf/offer-block-registry';
 import { resolveTemplatePrice } from '@/lib/offer-template-price';
-import { buildStepIds } from '../new/constants';
+import { getSteps } from '../new/constants';
 
-const DOCUMENT_TEMPLATE_TYPES = new Set([
-    'proposal',
-    'shop',
-    'website_v2',
-    'website_v3',
-    'support',
-    'mobile_app',
-    'mobile_simple',
-    'universal',
-]);
-
-function isDocumentTemplateType(templateType?: string | null): boolean {
-    return DOCUMENT_TEMPLATE_TYPES.has(templateType ?? '');
-}
-
-function buildSubmittedTitle(templateType: OfferDetails['templateType'], entityName: string, title?: string): string {
-    const trimmedTitle = title?.trim();
-    if (trimmedTitle) return trimmedTitle;
-
-    return templateType === 'shop' ? `Sklep — ${entityName}` :
-        templateType === 'website_v2' ? `Strona WWW — ${entityName}` :
-            templateType === 'website_v3' ? `Strona WWW v3 — ${entityName}` :
-                templateType === 'support' ? `Wsparcie IT — ${entityName}` :
-                    templateType === 'mobile_app' ? `Aplikacja mobilna — ${entityName}` :
-                        templateType === 'mobile_simple' ? `Aplikacja mobilna — ${entityName}` :
-                            templateType === 'universal' ? `Oferta — ${entityName}` :
-                                templateType === 'classic' ? `Oferta — ${entityName}` :
-                                    `Propozycja — ${entityName}`;
-}
+const TITLE_PREFIXES: Record<OfferDocumentTemplate, string> = {
+    classic: 'Oferta',
+    proposal: 'Propozycja',
+    shop: 'Sklep',
+    website_v2: 'Strona WWW',
+    website_v3: 'Strona WWW v3',
+    support: 'Wsparcie IT',
+    mobile_app: 'Aplikacja mobilna',
+    mobile_simple: 'Aplikacja mobilna',
+    universal: 'Oferta',
+};
 
 export function calculateItemTotal(item: ExtendedOfferItem): OfferTotalsData {
     const quantity = item.quantity || 0;
@@ -65,6 +42,20 @@ export function calculateItemTotal(item: ExtendedOfferItem): OfferTotalsData {
     const totalGross = totalNet + totalVat;
 
     return { totalNet, totalVat, totalGross };
+}
+
+function sumItems(items: ExtendedOfferItem[]): OfferTotalsData {
+    return items.reduce(
+        (acc, item) => {
+            const itemTotals = calculateItemTotal(item);
+            return {
+                totalNet: acc.totalNet + itemTotals.totalNet,
+                totalVat: acc.totalVat + itemTotals.totalVat,
+                totalGross: acc.totalGross + itemTotals.totalGross,
+            };
+        },
+        { totalNet: 0, totalVat: 0, totalGross: 0 }
+    );
 }
 
 export function getUniqueVariants(items: ExtendedOfferItem[]): string[] {
@@ -93,104 +84,12 @@ export function useOfferForm(options?: { initialData?: Offer }) {
     const [currentStep, setCurrentStep] = useState<Step>('client');
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [templateSelectorOpen, setTemplateSelectorOpen] = useState(false);
-    const [proposalBlocks, setProposalBlocks] = useState<ProposalBlocks>(() => {
-        // Load saved document template from localStorage (set in Szablony → Szablony dokumentów)
-        let savedTemplate: Partial<ProposalBlocks> | null = null
-        try {
-            const raw = typeof window !== 'undefined' ? localStorage.getItem('sq_default_proposal_blocks') : null
-            savedTemplate = raw ? (JSON.parse(raw) as Partial<ProposalBlocks>) : null
-        } catch {
-            // ignore parse errors
-        }
-        return mergeWithDefaults(
-            options?.initialData?.blocks as Partial<ProposalBlocks> | null ?? savedTemplate,
-            undefined,
-        )
-    });
-
-    const [shopBlocks, setShopBlocks] = useState<ShopBlocks>(() => {
-        if (options?.initialData?.templateType === 'shop' && options?.initialData?.blocks)
-            return mergeShopWithDefaults(options.initialData.blocks as Partial<ShopBlocks>)
-        if (!options?.initialData) {
-            try {
-                const raw = typeof window !== 'undefined' ? localStorage.getItem('sq_default_shop_blocks') : null
-                if (raw) return mergeShopWithDefaults(JSON.parse(raw) as Partial<ShopBlocks>)
-            } catch { /* ignore */ }
-        }
-        return buildDefaultShopBlocks()
-    })
-
-    const [websiteV2Blocks, setWebsiteV2Blocks] = useState<WebsiteV2Blocks>(() => {
-        if (options?.initialData?.templateType === 'website_v2' && options?.initialData?.blocks)
-            return mergeWebsiteV2WithDefaults(options.initialData.blocks as Partial<WebsiteV2Blocks>)
-        if (!options?.initialData) {
-            try {
-                const raw = typeof window !== 'undefined' ? localStorage.getItem('sq_default_website_v2_blocks') : null
-                if (raw) return mergeWebsiteV2WithDefaults(JSON.parse(raw) as Partial<WebsiteV2Blocks>)
-            } catch { /* ignore */ }
-        }
-        return buildDefaultWebsiteV2Blocks()
-    })
-
-    const [websiteV3Blocks, setWebsiteV3Blocks] = useState<WebsiteV3Blocks>(() => {
-        if (options?.initialData?.templateType === 'website_v3' && options?.initialData?.blocks)
-            return mergeWebsiteV3WithDefaults(options.initialData.blocks as Partial<WebsiteV3Blocks>)
-        if (!options?.initialData) {
-            try {
-                const raw = typeof window !== 'undefined' ? localStorage.getItem('sq_default_website_v3_blocks') : null
-                if (raw) return mergeWebsiteV3WithDefaults(JSON.parse(raw) as Partial<WebsiteV3Blocks>)
-            } catch { /* ignore */ }
-        }
-        return buildDefaultWebsiteV3Blocks()
-    })
-
-    const [supportBlocks, setSupportBlocks] = useState<SupportBlocks>(() => {
-        if (options?.initialData?.templateType === 'support' && options?.initialData?.blocks)
-            return mergeSupportWithDefaults(options.initialData.blocks as Partial<SupportBlocks>)
-        if (!options?.initialData) {
-            try {
-                const raw = typeof window !== 'undefined' ? localStorage.getItem('sq_default_support_blocks') : null
-                if (raw) return mergeSupportWithDefaults(JSON.parse(raw) as Partial<SupportBlocks>)
-            } catch { /* ignore */ }
-        }
-        return buildDefaultSupportBlocks()
-    })
-
-    const [mobileAppBlocks, setMobileAppBlocks] = useState<MobileAppBlocks>(() => {
-        if (options?.initialData?.templateType === 'mobile_app' && options?.initialData?.blocks)
-            return mergeMobileAppWithDefaults(options.initialData.blocks as Partial<MobileAppBlocks>)
-        if (!options?.initialData) {
-            try {
-                const raw = typeof window !== 'undefined' ? localStorage.getItem('sq_default_mobile_app_blocks') : null
-                if (raw) return mergeMobileAppWithDefaults(JSON.parse(raw) as Partial<MobileAppBlocks>)
-            } catch { /* ignore */ }
-        }
-        return buildDefaultMobileAppBlocks()
-    })
-
-    const [mobileSimpleBlocks, setMobileSimpleBlocks] = useState<MobileSimpleBlocks>(() => {
-        if (options?.initialData?.templateType === 'mobile_simple' && options?.initialData?.blocks)
-            return mergeMobileSimpleWithDefaults(options.initialData.blocks as Partial<MobileSimpleBlocks>)
-        if (!options?.initialData) {
-            try {
-                const raw = typeof window !== 'undefined' ? localStorage.getItem('sq_default_mobile_simple_blocks') : null
-                if (raw) return mergeMobileSimpleWithDefaults(JSON.parse(raw) as Partial<MobileSimpleBlocks>)
-            } catch { /* ignore */ }
-        }
-        return buildDefaultMobileSimpleBlocks()
-    })
-
-    const [universalBlocks, setUniversalBlocks] = useState<UniversalBlocks>(() => {
-        if (options?.initialData?.templateType === 'universal' && options?.initialData?.blocks)
-            return mergeUniversalWithDefaults(options.initialData.blocks as Partial<UniversalBlocks>)
-        if (!options?.initialData) {
-            try {
-                const raw = typeof window !== 'undefined' ? localStorage.getItem('sq_default_universal_blocks') : null
-                if (raw) return mergeUniversalWithDefaults(JSON.parse(raw) as Partial<UniversalBlocks>)
-            } catch { /* ignore */ }
-        }
-        return buildDefaultUniversalBlocks()
-    })
+    const [documentBlocks, setDocumentBlocks] = useState(loadDefaultOfferBlocks);
+    const updateDocumentBlocks = useCallback(
+        <K extends OfferBlockTemplate>(type: K, blocks: OfferBlocks[K]) =>
+            setDocumentBlocks((prev) => ({ ...prev, [type]: blocks })),
+        []
+    );
 
     const [selectedClient, setSelectedClient] = useState<Client | null>(() => {
         return options?.initialData?.client || null;
@@ -211,21 +110,12 @@ export function useOfferForm(options?: { initialData?: Offer }) {
                 terms: options.initialData.terms || '',
                 paymentDays: options.initialData.paymentDays,
                 requireAuditTrail: options.initialData.requireAuditTrail || false,
-                templateType: (options.initialData.templateType as 'classic' | 'proposal' | 'shop' | 'website_v2' | 'website_v3' | 'support' | 'mobile_app' | 'mobile_simple' | 'universal') ?? 'classic',
+                templateType: 'classic',
             };
         }
-        // Load saved classic settings from localStorage (set in Szablony → Szablony dokumentów)
-        let classicSettings: { paymentDays?: number; terms?: string; notes?: string } = {}
-        try {
-            const raw = typeof window !== 'undefined' ? localStorage.getItem('sq_default_classic_settings') : null
-            if (raw) classicSettings = JSON.parse(raw)
-        } catch { /* ignore */ }
         return {
             ...defaultOfferDetails,
-            terms: '',
-            ...(classicSettings.paymentDays != null ? { paymentDays: classicSettings.paymentDays } : {}),
-            ...(classicSettings.terms ? { terms: classicSettings.terms } : {}),
-            ...(classicSettings.notes ? { notes: classicSettings.notes } : {}),
+            ...loadClassicOfferSettings(),
             ...(preselectedTitle ? { title: preselectedTitle } : {}),
         };
     });
@@ -275,105 +165,37 @@ export function useOfferForm(options?: { initialData?: Offer }) {
         }
     }, [isEditMode, preselectedClientId, preselectedLeadId, clients, leads]);
 
-    const totals = useMemo(() => {
-        return items.reduce(
-            (acc, item) => {
-                const itemTotals = calculateItemTotal(item);
-                return {
-                    totalNet: acc.totalNet + itemTotals.totalNet,
-                    totalVat: acc.totalVat + itemTotals.totalVat,
-                    totalGross: acc.totalGross + itemTotals.totalGross,
-                };
-            },
-            { totalNet: 0, totalVat: 0, totalGross: 0 }
-        );
-    }, [items]);
+    const totals = useMemo(() => sumItems(items), [items]);
 
     const uniqueVariants = useMemo(() => getUniqueVariants(items), [items]);
 
     const entityName = selectedClient?.name ?? selectedLead?.name ?? 'Klient';
-    const submittedTitle = useMemo(
-        () => buildSubmittedTitle(offerDetails.templateType, entityName, offerDetails.title),
-        [entityName, offerDetails.templateType, offerDetails.title],
-    );
-
-    const submittedBlocks = useMemo(() => {
-        switch (offerDetails.templateType) {
-            case 'proposal':
-                return proposalBlocks as unknown;
-            case 'shop':
-                return shopBlocks as unknown;
-            case 'website_v2':
-                return websiteV2Blocks as unknown;
-            case 'website_v3':
-                return websiteV3Blocks as unknown;
-            case 'support':
-                return supportBlocks as unknown;
-            case 'mobile_app':
-                return mobileAppBlocks as unknown;
-            case 'mobile_simple':
-                return mobileSimpleBlocks as unknown;
-            case 'universal':
-                return universalBlocks as unknown;
-            default:
-                return null;
-        }
-    }, [
-        offerDetails.templateType,
-        proposalBlocks,
-        shopBlocks,
-        websiteV2Blocks,
-        websiteV3Blocks,
-        supportBlocks,
-        mobileAppBlocks,
-        mobileSimpleBlocks,
-        universalBlocks,
-    ]);
+    const { templateType } = offerDetails;
+    const submittedTitle = offerDetails.title.trim() || `${TITLE_PREFIXES[templateType]} — ${entityName}`;
+    const submittedBlocks = templateType === 'classic' ? null : documentBlocks[templateType];
 
     const templatePrice = useMemo(
-        () => resolveTemplatePrice(submittedBlocks, offerDetails.templateType),
-        [submittedBlocks, offerDetails.templateType],
+        () => resolveTemplatePrice(submittedBlocks, templateType),
+        [submittedBlocks, templateType],
     );
 
     const summaryItems = useMemo<ExtendedOfferItem[]>(() => {
-        if (!isEditMode && isDocumentTemplateType(offerDetails.templateType)) {
-            return [{
-                ...emptyItem,
-                name: submittedTitle,
-                unitPrice: templatePrice?.net ?? 0,
-                vatRate: templatePrice?.vatRate ?? 23,
-            }];
-        }
-
-        return items;
-    }, [isEditMode, items, offerDetails.templateType, submittedTitle, templatePrice]);
+        if (templateType === 'classic') return items;
+        return [{
+            ...emptyItem,
+            name: submittedTitle,
+            unitPrice: templatePrice?.net ?? 0,
+            vatRate: templatePrice?.vatRate ?? 23,
+        }];
+    }, [items, templateType, submittedTitle, templatePrice]);
 
     const summaryTotals = useMemo(() => {
-        if (!isEditMode && isDocumentTemplateType(offerDetails.templateType) && templatePrice) {
-            return {
-                totalNet: templatePrice.net,
-                totalVat: templatePrice.vat,
-                totalGross: templatePrice.gross,
-            };
-        }
+        return templatePrice
+            ? { totalNet: templatePrice.net, totalVat: templatePrice.vat, totalGross: templatePrice.gross }
+            : sumItems(summaryItems);
+    }, [summaryItems, templatePrice]);
 
-        return summaryItems.reduce(
-            (acc, item) => {
-                const itemTotals = calculateItemTotal(item);
-                return {
-                    totalNet: acc.totalNet + itemTotals.totalNet,
-                    totalVat: acc.totalVat + itemTotals.totalVat,
-                    totalGross: acc.totalGross + itemTotals.totalGross,
-                };
-            },
-            { totalNet: 0, totalVat: 0, totalGross: 0 }
-        );
-    }, [isEditMode, offerDetails.templateType, summaryItems, templatePrice]);
-
-    const stepIds = useMemo(
-        () => buildStepIds(offerDetails.templateType ?? 'classic', isEditMode),
-        [offerDetails.templateType, isEditMode],
-    );
+    const stepIds = getSteps(isEditMode);
 
     const goToStep = useCallback((step: Step) => setCurrentStep(step), []);
 
@@ -482,48 +304,19 @@ export function useOfferForm(options?: { initialData?: Offer }) {
         setIsSubmitting(true);
 
         try {
-            const entityName = selectedClient?.name ?? selectedLead?.name ?? 'Klient';
-
-            const isProposal = offerDetails.templateType === 'proposal';
-            const isShop = offerDetails.templateType === 'shop';
-            const isWebsiteV2 = offerDetails.templateType === 'website_v2';
-            const isWebsiteV3 = offerDetails.templateType === 'website_v3';
-            const isSupport = offerDetails.templateType === 'support';
-            const isMobileApp = offerDetails.templateType === 'mobile_app';
-            const isMobileSimple = offerDetails.templateType === 'mobile_simple';
-            const isUniversal = offerDetails.templateType === 'universal';
-            const isDocTemplate = isProposal || isShop || isWebsiteV2 || isWebsiteV3 || isSupport || isMobileApp || isMobileSimple || isUniversal;
-
-            // For doc-template offers created via the new flow, the details step is skipped
-            // → auto-fill title and create a single placeholder item from priceOverride.
-            const submittedTitle = offerDetails.title.trim() ||
-                (isShop ? `Sklep — ${entityName}` :
-                 isWebsiteV2 ? `Strona WWW — ${entityName}` :
-                 isWebsiteV3 ? `Strona WWW v3 — ${entityName}` :
-                 isSupport ? `Wsparcie IT — ${entityName}` :
-                 isMobileApp ? `Aplikacja mobilna — ${entityName}` :
-                 isMobileSimple ? `Aplikacja mobilna — ${entityName}` :
-                 isUniversal ? `Oferta — ${entityName}` :
-                 offerDetails.templateType === 'classic' ? `Oferta — ${entityName}` :
-                 `Propozycja — ${entityName}`);
-
-            const submittedBlocks = isProposal ? (proposalBlocks as unknown) : isShop ? (shopBlocks as unknown) : isWebsiteV2 ? (websiteV2Blocks as unknown) : isWebsiteV3 ? (websiteV3Blocks as unknown) : isSupport ? (supportBlocks as unknown) : isMobileApp ? (mobileAppBlocks as unknown) : isMobileSimple ? (mobileSimpleBlocks as unknown) : isUniversal ? (universalBlocks as unknown) : null;
-            const templatePrice = resolveTemplatePrice(submittedBlocks, offerDetails.templateType);
-
-            const proposalPlaceholderItem = {
-                name: submittedTitle,
-                description: undefined,
-                quantity: 1,
-                unit: 'szt.',
-                unitPrice: templatePrice?.net ?? 0,
-                vatRate: templatePrice?.vatRate ?? 23,
-                discount: 0,
-                isOptional: false,
-            };
-
-            const submittedItems = isDocTemplate && !isEditMode
-                ? [proposalPlaceholderItem]
-                : items.map((item) => ({
+            const data: CreateOfferInput = {
+                clientId: selectedClient?.id ?? null,
+                leadId: selectedLead?.id ?? null,
+                title: submittedTitle,
+                description: offerDetails.description || undefined,
+                validUntil: offerDetails.validUntil || undefined,
+                notes: offerDetails.notes || undefined,
+                terms: offerDetails.terms || undefined,
+                paymentDays: offerDetails.paymentDays,
+                requireAuditTrail: offerDetails.requireAuditTrail,
+                templateType,
+                blocks: submittedBlocks,
+                items: summaryItems.map((item) => ({
                     name: item.name,
                     description: item.description || undefined,
                     quantity: item.quantity,
@@ -535,21 +328,7 @@ export function useOfferForm(options?: { initialData?: Offer }) {
                     minQuantity: item.isOptional ? item.minQuantity : undefined,
                     maxQuantity: item.isOptional ? item.maxQuantity : undefined,
                     variantName: item.variantName.trim() || undefined,
-                }));
-
-            const data: CreateOfferInput = {
-                clientId: selectedClient?.id ?? null,
-                leadId: selectedLead?.id ?? null,
-                title: submittedTitle,
-                description: offerDetails.description || undefined,
-                validUntil: offerDetails.validUntil || undefined,
-                notes: offerDetails.notes || undefined,
-                terms: offerDetails.terms || undefined,
-                paymentDays: offerDetails.paymentDays,
-                requireAuditTrail: offerDetails.requireAuditTrail,
-                templateType: offerDetails.templateType ?? 'classic',
-                blocks: submittedBlocks,
-                items: submittedItems,
+                })),
             };
 
             if (isEditMode && offerId) {
@@ -576,7 +355,7 @@ export function useOfferForm(options?: { initialData?: Offer }) {
             }
             setIsSubmitting(false);
         }
-    }, [isEditMode, offerId, selectedClient, selectedLead, offerDetails, proposalBlocks, shopBlocks, websiteV2Blocks, websiteV3Blocks, supportBlocks, mobileAppBlocks, mobileSimpleBlocks, universalBlocks, items, toast, router, tr.toasts, commonTr.errorTitle]);
+    }, [isEditMode, offerId, selectedClient, selectedLead, offerDetails, templateType, submittedTitle, submittedBlocks, summaryItems, toast, router, tr.toasts, commonTr.errorTitle]);
 
     return {
         clients,
@@ -609,22 +388,8 @@ export function useOfferForm(options?: { initialData?: Offer }) {
         applyTemplate,
         templateSelectorOpen,
         setTemplateSelectorOpen,
-        proposalBlocks,
-        setProposalBlocks,
-        shopBlocks,
-        setShopBlocks,
-        websiteV2Blocks,
-        setWebsiteV2Blocks,
-        websiteV3Blocks,
-        setWebsiteV3Blocks,
-        supportBlocks,
-        setSupportBlocks,
-        mobileAppBlocks,
-        setMobileAppBlocks,
-        mobileSimpleBlocks,
-        setMobileSimpleBlocks,
-        universalBlocks,
-        setUniversalBlocks,
+        documentBlocks,
+        updateDocumentBlocks,
         router,
     };
 }
