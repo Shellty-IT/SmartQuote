@@ -415,3 +415,39 @@ describe('emailTemplates.followUpReminder', () => {
         });
     });
 });
+
+// ── HTML escaping ─────────────────────────────────────────────────────────────
+
+describe('emailTemplates HTML escaping', () => {
+    const payload = '<a href="https://evil.test">Kliknij</a> & \'x\'';
+    const escaped = '&lt;a href=&quot;https://evil.test&quot;&gt;Kliknij&lt;/a&gt; &amp; &#39;x&#39;';
+    const offer = { offerNumber: 'OFF/2026/001', offerTitle: payload, clientName: payload, offerId: 'off-1' };
+    const totals = { totalGross: 100, currency: 'PLN' };
+    const seller = { publicUrl: BASE_URL, sellerName: payload, companyName: payload };
+    const signedDate = '2026-12-22T10:00:00.000Z';
+
+    it.each([
+        ['offerAccepted', emailTemplates.offerAccepted({ ...offer, ...totals }, BASE_URL)],
+        ['offerRejected', emailTemplates.offerRejected({ ...offer, reason: payload }, BASE_URL)],
+        ['newComment', emailTemplates.newComment({ ...offer, commentPreview: payload }, BASE_URL)],
+        ['offerLink', emailTemplates.offerLink({ ...offer, ...totals, ...seller, validUntil: null })],
+        ['acceptanceConfirmation', emailTemplates.acceptanceConfirmation({
+            ...offer, ...totals, ...seller, contentHash: 'abc', acceptedAt: signedDate, selectedVariant: payload,
+        })],
+        ['signatureConfirmation', emailTemplates.signatureConfirmation({
+            ...totals, ...seller, contractNumber: 'UMW/2026/001', contractTitle: payload, signerName: payload,
+            contentHash: 'abc', signedAt: signedDate,
+        })],
+        ['followUpReminder', emailTemplates.followUpReminder({
+            followUpTitle: payload, dueDateFormatted: '22.12.2026', priority: 'HIGH', type: 'CALL',
+            clientName: payload, offerNumber: null, contractNumber: null,
+        }, BASE_URL)],
+    ])('%s shows user input as text', (_name, { html }) => {
+        expect(html).not.toContain('evil.test">');
+        expect(html).toContain(escaped);
+    });
+
+    it('keeps the subject as plain text', () => {
+        expect(emailTemplates.offerAccepted({ ...offer, ...totals }, BASE_URL).subject).toContain(payload);
+    });
+});

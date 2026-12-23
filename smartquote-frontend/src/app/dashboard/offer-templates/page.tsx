@@ -7,6 +7,7 @@ import { useTranslations } from '@/i18n';
 import { cn } from '@/lib/utils';
 import { ContractDocumentTemplates } from './components/ContractDocumentTemplates';
 import { DocumentTemplatesTab } from './components/DocumentTemplatesTab';
+import { ItemTemplates } from './components/ItemTemplates';
 
 type PageTab = 'offers' | 'contracts';
 
@@ -51,12 +52,15 @@ export default function OfferTemplatesPage() {
             </div>
 
             {activeTab === 'offers' && (
-                <div className="space-y-3">
-                    <div>
-                        <h2 className="text-base font-semibold text-foreground">{tr.docTemplateSection}</h2>
-                        <p className="mt-0.5 text-xs text-muted-foreground">{tr.docTemplateSectionSub}</p>
+                <div className="space-y-8">
+                    <div className="space-y-3">
+                        <div>
+                            <h2 className="text-base font-semibold text-foreground">{tr.docTemplateSection}</h2>
+                            <p className="mt-0.5 text-xs text-muted-foreground">{tr.docTemplateSectionSub}</p>
+                        </div>
+                        <DocumentTemplatesTab />
                     </div>
-                    <DocumentTemplatesTab />
+                    <ItemTemplates />
                 </div>
             )}
 

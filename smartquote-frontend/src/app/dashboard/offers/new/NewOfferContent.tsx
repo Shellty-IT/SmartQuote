@@ -8,8 +8,6 @@ import { useTranslations } from '@/i18n';
 import { useOfferForm } from '../hooks';
 import OfferStepper from './components/OfferStepper';
 import StepClient from './components/StepClient';
-import StepDetails from './components/StepDetails';
-import StepItems from './components/StepItems';
 import StepSummary from './components/StepSummary';
 import StepDocumentTemplate from './components/StepDocumentTemplate';
 import StepTypeChoice from './components/StepTypeChoice';
@@ -77,7 +75,7 @@ export default function NewOfferContent() {
                     backLabel={tr.back}
                     onBack={() => router.back()}
                     progress={<OfferStepper currentStep={currentStep} stepIds={stepIds} onStepClick={goToStep} />}
-                    action={currentStep === 'items' ? (
+                    action={currentStep === 'template' && templateType === 'classic' ? (
                         <button
                             onClick={() => setTemplateSelectorOpen(true)}
                             className="flex h-9 items-center gap-1.5 rounded-lg border border-primary/40 bg-primary/10 px-3 text-xs font-medium text-primary transition-colors hover:bg-primary/15"
@@ -106,24 +104,6 @@ export default function NewOfferContent() {
                     <StepTypeChoice
                         selectedType={templateType}
                         onSelect={(type) => updateDetails('templateType', type)}
-                    />
-                )}
-                {currentStep === 'details' && (
-                    <StepDetails
-                        details={offerDetails}
-                        onUpdate={updateDetails}
-                        clientName={selectedClient?.name}
-                        hideTemplateSelector
-                    />
-                )}
-                {currentStep === 'items' && (
-                    <StepItems
-                        items={items}
-                        totals={totals}
-                        uniqueVariants={uniqueVariants}
-                        onAddItem={addItem}
-                        onRemoveItem={removeItem}
-                        onUpdateItem={updateItem}
                     />
                 )}
                 {currentStep === 'template' && templateType !== 'classic' && (

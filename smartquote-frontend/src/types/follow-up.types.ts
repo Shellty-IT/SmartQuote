@@ -54,24 +54,24 @@ export interface FollowUpStats {
 
 export interface CreateFollowUpData {
     title: string;
-    description?: string;
+    description?: string | null;
     type: FollowUpType;
     priority?: Priority;
     dueDate: string;
-    notes?: string;
-    clientId?: string;
-    offerId?: string;
-    contractId?: string;
+    notes?: string | null;
+    clientId?: string | null;
+    offerId?: string | null;
+    contractId?: string | null;
 }
 
 export interface UpdateFollowUpData {
     title?: string;
-    description?: string;
+    description?: string | null;
     type?: FollowUpType;
     status?: FollowUpStatus;
     priority?: Priority;
     dueDate?: string;
-    notes?: string;
+    notes?: string | null;
     clientId?: string | null;
     offerId?: string | null;
     contractId?: string | null;

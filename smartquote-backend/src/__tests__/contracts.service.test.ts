@@ -48,6 +48,20 @@ describe('ContractsService.createContract', () => {
         expect(data.totalGross).toBeCloseTo(221.4);
         expect(data.items[0]).toMatchObject({ vatRate: 23, unit: 'szt.', position: 0 });
     });
+
+    it('sums amounts already rounded per item, like offers', async () => {
+        nextNumber.mockResolvedValue('UMW/2026/001');
+        repo.create.mockResolvedValue({ id: 'c-1' } as never);
+        const item = { name: 'Usługa', quantity: 0.333, unitPrice: 9.99 };
+
+        await contractsService.createContract(USER_ID, { ...input, items: [item, item, item] });
+
+        const data = repo.create.mock.calls[0][0];
+        expect(data.items[0]).toMatchObject({ totalNet: 3.33, totalVat: 0.77, totalGross: 4.09 });
+        expect(data.totalNet).toBeCloseTo(9.99, 5);
+        expect(data.totalVat).toBeCloseTo(2.31, 5);
+        expect(data.totalGross).toBeCloseTo(12.27, 5);
+    });
 });
 
 describe('ContractsService.updateContractStatus', () => {

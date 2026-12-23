@@ -273,7 +273,7 @@ function renderItemsTable(d: ClassicOfferData): string {
             }
         }
 
-        html += renderTableHeader().replace('<thead>', '').replace('</thead>', '')
+        if (hasVariants) html += renderTableHeader().replace('<thead>', '').replace('</thead>', '')
 
         for (const item of group.items) {
             html += renderItemRow(item, rowIndex++)
