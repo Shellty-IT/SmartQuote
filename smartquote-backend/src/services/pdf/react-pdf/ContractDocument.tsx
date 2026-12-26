@@ -1,7 +1,7 @@
 import React from 'react'
 import { Page, View, Text, Image, StyleSheet } from '@react-pdf/renderer'
 import { PDFContract } from '../types'
-import { txt, money, date, contractStatusMap, groupItemsByVariant, pdfImageDataUri } from '../helpers'
+import { txt, money, date, groupItemsByVariant, pdfImageDataUri } from '../helpers'
 import { HtmlContent } from './html-content'
 import './fonts'
 
@@ -26,6 +26,7 @@ const s = StyleSheet.create({
         padding: 10,
         paddingHorizontal: 40,
     },
+    headerLeft: { flex: 1, paddingRight: 16 },
     headerBrand: { color: WHITE, fontSize: 18, fontWeight: 'bold', fontFamily: 'DejaVu' },
     headerRight: { alignItems: 'flex-end' },
     headerCompany: { color: WHITE, fontSize: 9, fontWeight: 'bold', fontFamily: 'DejaVu' },
@@ -91,12 +92,13 @@ const s = StyleSheet.create({
     cellTotal: { width: '18%', paddingVertical: 3, paddingHorizontal: 2, textAlign: 'right' },
     tableHeaderCell: { color: WHITE, fontSize: 7, fontWeight: 'bold', fontFamily: 'DejaVu' },
     tableCell: { fontSize: 7, color: TEXT, fontFamily: 'DejaVu' },
+    itemDescription: { fontSize: 6, color: TEXT_LIGHT, fontFamily: 'DejaVu', marginTop: 1 },
 
     // Totals
     totalsSection: { alignItems: 'flex-end', marginBottom: 12 },
     totalRow: { flexDirection: 'row', marginBottom: 3, gap: 8, alignItems: 'center' },
     totalLabel: { fontSize: 9, color: TEXT, fontFamily: 'DejaVu', minWidth: 60 },
-    totalValue: { fontSize: 9, fontWeight: 'bold', color: TEXT, fontFamily: 'DejaVu', minWidth: 100, textAlign: 'right' },
+    totalValue: { fontSize: 9, fontWeight: 'bold', color: TEXT, fontFamily: 'DejaVu', width: 110, textAlign: 'right' },
     grandTotalBox: {
         flexDirection: 'row',
         backgroundColor: PRIMARY,
@@ -105,9 +107,10 @@ const s = StyleSheet.create({
         marginTop: 4,
         alignItems: 'center',
         gap: 8,
+        minWidth: 240,
     },
     grandTotalLabel: { color: WHITE, fontSize: 10, fontWeight: 'bold', fontFamily: 'DejaVu', flex: 1 },
-    grandTotalValue: { color: WHITE, fontSize: 10, fontWeight: 'bold', fontFamily: 'DejaVu', minWidth: 100, textAlign: 'right' },
+    grandTotalValue: { color: WHITE, fontSize: 10, fontWeight: 'bold', fontFamily: 'DejaVu', width: 110, textAlign: 'right' },
 
     // Signature lines
     signaturesRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 24 },
@@ -130,18 +133,18 @@ function ContractHeader({ contract }: { contract: PDFContract }) {
     const logoSrc = pdfImageDataUri(contract.user.logo)
     return (
         <View style={s.header}>
-            <View>
+            <View style={s.headerLeft}>
                 {logoSrc ? (
                     <Image
                         src={logoSrc}
                         style={s.headerLogo}
                     />
                 ) : (
-                    <Text style={s.headerBrand}>SmartQuote</Text>
+                    <Text style={s.headerBrand}>{companyName}</Text>
                 )}
             </View>
             <View style={s.headerRight}>
-                <Text style={s.headerCompany}>{companyName}</Text>
+                {logoSrc ? <Text style={s.headerCompany}>{companyName}</Text> : null}
                 {contract.user.nip ? <Text style={s.headerInfo}>NIP: {contract.user.nip}</Text> : null}
                 {contract.user.email ? <Text style={s.headerInfo}>{contract.user.email}</Text> : null}
                 {contract.user.phone ? <Text style={s.headerInfo}>{contract.user.phone}</Text> : null}
@@ -186,11 +189,14 @@ function ItemsTable({ contract }: { contract: PDFContract }) {
                                 wrap={false}
                             >
                                 <View style={s.cellLp}><Text style={s.tableCell}>{idx + 1}</Text></View>
-                                <View style={s.cellName}><Text style={s.tableCell}>{item.name}</Text></View>
-                                <View style={s.cellQty}><Text style={s.tableCell}>{String(qty)}</Text></View>
+                                <View style={s.cellName}>
+                                    <Text style={s.tableCell}>{item.name}</Text>
+                                    {item.description ? <Text style={s.itemDescription}>{item.description}</Text> : null}
+                                </View>
+                                <View style={s.cellQty}><Text style={s.tableCell}>{qty.toLocaleString('pl-PL')}</Text></View>
                                 <View style={s.cellUnit}><Text style={s.tableCell}>{item.unit}</Text></View>
                                 <View style={s.cellPrice}><Text style={s.tableCell}>{money(unitPrice, '')}</Text></View>
-                                <View style={s.cellVat}><Text style={s.tableCell}>{vatRate}%</Text></View>
+                                <View style={s.cellVat}><Text style={s.tableCell}>{vatRate.toLocaleString('pl-PL')}%</Text></View>
                                 <View style={s.cellDiscount}>
                                     <Text style={s.tableCell}>{discount > 0 ? `${discount}%` : '-'}</Text>
                                 </View>
@@ -213,7 +219,7 @@ function ContractDocumentContent({ contract }: { contract: PDFContract }) {
         ['Data zawarcia', date(contract.createdAt)],
         ['Obowiązuje od', date(contract.startDate)],
         ['Obowiązuje do', date(contract.endDate)],
-        ['Status', contractStatusMap[contract.status] ?? contract.status],
+        ['Płatność', `${contract.paymentDays} dni`],
     ]
 
     const clientName = txt(
@@ -303,9 +309,7 @@ function ContractDocumentContent({ contract }: { contract: PDFContract }) {
                         </Text>
                     ) : null}
                     {contract.description ? (
-                        <Text style={{ fontSize: 8, color: TEXT_LIGHT, fontFamily: 'DejaVu', marginBottom: 8 }}>
-                            {contract.description}
-                        </Text>
+                        <HtmlContent html={contract.description} style={{ marginBottom: 8 }} textColor={TEXT_LIGHT} />
                     ) : null}
 
                     <ItemsTable contract={contract} />
@@ -321,23 +325,23 @@ function ContractDocumentContent({ contract }: { contract: PDFContract }) {
                             <Text style={s.totalValue}>{money(contract.totalVat, contract.currency)}</Text>
                         </View>
                         <View style={s.grandTotalBox}>
-                            <Text style={s.grandTotalLabel}>BRUTTO:</Text>
+                            <Text style={s.grandTotalLabel}>Razem brutto:</Text>
                             <Text style={s.grandTotalValue}>{money(contract.totalGross, contract.currency)}</Text>
                         </View>
                     </View>
 
                     {/* Terms */}
                     {contract.terms ? (
-                        <View style={{ marginBottom: 10 }} wrap={false}>
-                            <Text style={s.sectionLabel}>Warunki umowy:</Text>
+                        <View style={{ marginBottom: 10 }}>
+                            <Text style={s.sectionLabel} minPresenceAhead={40}>Warunki umowy:</Text>
                             <HtmlContent html={contract.terms} textColor={TEXT_LIGHT} />
                         </View>
                     ) : null}
 
                     {/* Payment terms */}
                     {contract.paymentTerms ? (
-                        <View style={{ marginBottom: 10 }} wrap={false}>
-                            <Text style={s.sectionLabel}>Warunki płatności:</Text>
+                        <View style={{ marginBottom: 10 }}>
+                            <Text style={s.sectionLabel} minPresenceAhead={40}>Warunki płatności:</Text>
                             <HtmlContent html={contract.paymentTerms} textColor={TEXT_LIGHT} />
                         </View>
                     ) : null}

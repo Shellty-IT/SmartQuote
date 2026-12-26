@@ -1,4 +1,4 @@
-import { mergeContractBlocks, type ContractBlocks, type ContractBlockTemplate } from './contract-block-registry'
+import { resolveContractBlocks, type ContractBlocks, type ContractBlockTemplate } from './contract-block-registry'
 import { buildContractShortHtml } from './contract-short-html'
 import { buildContractServicesHtml } from './contract-services-html'
 import { buildContractDedicatedHtml } from './contract-dedicated-html'
@@ -40,7 +40,7 @@ interface RouteContext<Params> {
 }
 
 function renderContractHtml<K extends ContractBlockTemplate>(type: K, contract: StoredContract): string {
-    return CONTRACT_TEMPLATES[type].build(mergeContractBlocks[type](contract.blocks))
+    return CONTRACT_TEMPLATES[type].build(resolveContractBlocks(type, contract.blocks, contract.number))
 }
 
 function contractPdfFilename(type: ContractBlockTemplate, number: string): string {

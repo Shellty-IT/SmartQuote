@@ -7,6 +7,8 @@ import { buildMobileAppHtml } from './mobile-app-html'
 import { buildMobileSimpleHtml } from './mobile-simple-html'
 import { buildUniversalHtml } from './universal-html'
 import { mergeOfferBlocks, type OfferBlockTemplate } from './offer-block-registry'
+import { formatDate } from './document-date'
+import type { OfferSummaryData } from './offer-summary'
 
 interface OfferCompany {
     name: string | null
@@ -26,6 +28,7 @@ export interface OfferTemplateModel {
     currency: string
     paymentDays: number
     createdAt: string
+    validUntil: string | null
     blocks: unknown
     client: { name: string; company: string | null }
     seller: { name: string | null; email: string; avatar: string | null }
@@ -45,6 +48,7 @@ export interface StoredOfferRecord {
     currency?: string | null
     paymentDays?: number | null
     createdAt?: string | null
+    validUntil?: string | null
     templateType?: string | null
     publicToken?: string | null
     blocks?: unknown
@@ -66,6 +70,7 @@ export interface PublicOfferRecord {
     currency?: string | null
     paymentDays?: number | null
     createdAt: string
+    validUntil?: string | null
     templateType?: string | null
     blocks?: unknown
     client: PartyRecord
@@ -102,6 +107,7 @@ export function offerModelFromStored(offer: StoredOfferRecord, settings: OwnerSe
         currency: offer.currency ?? 'PLN',
         paymentDays: offer.paymentDays ?? 14,
         createdAt: offer.createdAt ?? new Date().toISOString(),
+        validUntil: offer.validUntil ?? null,
         blocks: offer.blocks ?? null,
         client: toClient(offer.client ?? offer.lead),
         seller: {
@@ -131,6 +137,7 @@ export function offerModelFromPublic(offer: PublicOfferRecord): OfferTemplateMod
         currency: offer.currency ?? 'PLN',
         paymentDays: offer.paymentDays ?? 14,
         createdAt: offer.createdAt,
+        validUntil: offer.validUntil ?? null,
         blocks: offer.blocks ?? null,
         client: toClient(offer.client),
         seller: { name: seller.name, email: seller.email, avatar: seller.avatar ?? null },
@@ -155,17 +162,21 @@ function toDocumentData(model: OfferTemplateModel) {
         currency: model.currency,
         paymentDays: model.paymentDays,
         createdAt: model.createdAt,
+        validUntil: model.validUntil,
         blocks: model.blocks,
         client: model.client,
         user: { ...model.seller, companyInfo: model.company },
     }
 }
 
-function toSummaryData(model: OfferTemplateModel) {
+function toSummaryData(model: OfferTemplateModel): OfferSummaryData {
     return {
         offerNumber: model.number,
-        offerDate: new Date(model.createdAt).toLocaleDateString('pl-PL'),
-        clientName: model.client.name || undefined,
+        title: model.title,
+        createdAt: model.createdAt,
+        offerDate: formatDate(model.createdAt, 'short'),
+        validUntil: model.validUntil ? formatDate(model.validUntil, 'short') : undefined,
+        clientName: model.client.company || model.client.name || undefined,
         userLogoUrl: model.company.logo ?? undefined,
         userLogoDarkUrl: model.company.logoDark ?? undefined,
         userCompanyName: model.company.name ?? model.seller.name ?? undefined,

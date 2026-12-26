@@ -18,6 +18,7 @@ import { pdfService } from './pdf';
 import { mapToPDFContract } from './pdf/data-mapper';
 import { calculateItemTotals } from './shared/offer-calculations';
 import { generateContractNumber } from '../utils/documentNumber';
+import { contractPriceFromBlocks, ContractPrice } from '../utils/contractPriceFromBlocks';
 import { retryOnUniqueViolation } from '../utils/prismaErrors';
 
 function toDate(value: Date | string | undefined | null): Date | null {
@@ -73,6 +74,26 @@ function calculateItems(items: ContractItemInput[]): ContractItemData[] {
     return items.map((item, index) => ({ ...calculateItem(item), position: item.position ?? index }));
 }
 
+type StoredItem = Pick<Prisma.ContractItemGetPayload<object>,
+    'name' | 'description' | 'quantity' | 'unit' | 'unitPrice' | 'vatRate' | 'discount' | 'position'>;
+
+function toItemInput(item: StoredItem): ContractItemInput {
+    return {
+        name: item.name,
+        description: item.description ?? undefined,
+        quantity: Number(item.quantity),
+        unit: item.unit,
+        unitPrice: Number(item.unitPrice),
+        vatRate: Number(item.vatRate),
+        discount: Number(item.discount),
+        position: item.position,
+    };
+}
+
+function withDocumentPrice(item: ContractItemInput, price: ContractPrice): ContractItemInput {
+    return { ...item, quantity: 1, discount: 0, ...price };
+}
+
 export class ContractsService {
     async getContracts(params: GetContractsParams) {
         const { userId, page = 1, limit = 10, status, clientId, search } = params;
@@ -122,7 +143,8 @@ export class ContractsService {
         const endDate = toDate(data.endDate);
         validateDateRange(startDate, endDate);
 
-        const items = calculateItems(data.items);
+        const price = data.items.length === 1 ? contractPriceFromBlocks(data.blocks, data.templateType) : null;
+        const items = calculateItems(price ? [withDocumentPrice(data.items[0], price)] : data.items);
         const contract = {
             title: data.title,
             description: data.description,
@@ -154,11 +176,16 @@ export class ContractsService {
             throw new ValidationError('Nie można zmienić szablonu istniejącej umowy');
         }
 
+        if (data.clientId && data.clientId !== existing.clientId) {
+            await contractsRepository.validateRelations(userId, data.clientId, existing.offerId);
+        }
+
         const nextStartDate = data.startDate !== undefined ? toDate(data.startDate) : existing.startDate;
         const nextEndDate = data.endDate !== undefined ? toDate(data.endDate) : existing.endDate;
         validateDateRange(nextStartDate, nextEndDate);
 
         const updateData: UpdateContractData = {
+            clientId: data.clientId,
             title: data.title,
             description: data.description,
             status: data.status as ContractStatus | undefined,
@@ -172,7 +199,11 @@ export class ContractsService {
             blocks: toBlocksValue(data.blocks),
         };
 
-        const items = data.items?.length ? calculateItems(data.items) : null;
+        const price = data.items?.length ? null : contractPriceFromBlocks(data.blocks, existing.templateType);
+        const itemInputs = price && existing.items.length === 1
+            ? [withDocumentPrice(toItemInput(existing.items[0]), price)]
+            : data.items;
+        const items = itemInputs?.length ? calculateItems(itemInputs) : null;
         const result = items
             ? await contractsRepository.updateWithItems(id, userId, { ...updateData, ...sumItems(items) }, items)
             : await contractsRepository.update(id, userId, updateData);
@@ -209,16 +240,7 @@ export class ContractsService {
             offerId: offer.id,
             terms: offer.terms ?? undefined,
             paymentDays: offer.paymentDays,
-            items: offer.items.map((item) => ({
-                name: item.name,
-                description: item.description ?? undefined,
-                quantity: Number(item.quantity),
-                unit: item.unit,
-                unitPrice: Number(item.unitPrice),
-                vatRate: Number(item.vatRate),
-                discount: Number(item.discount),
-                position: item.position,
-            })),
+            items: offer.items.map(toItemInput),
         });
     }
 

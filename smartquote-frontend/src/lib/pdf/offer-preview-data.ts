@@ -1,4 +1,6 @@
 import type { CompanyInfo } from '@/types'
+import { formatDate } from './document-date'
+import type { OfferSummaryData } from './offer-summary'
 
 export interface OfferIssuer {
     name: string | null
@@ -10,16 +12,13 @@ export interface OfferIssuer {
 export interface OfferPreview {
     number: string
     title: string
+    totalNet: number
     totalGross: number
     currency: string
     paymentDays: number
     createdAt: string
     validUntil?: string | null
     client: { name: string; company: string | null }
-}
-
-function formatDocumentDate(date: string | null | undefined): string | undefined {
-    return date ? new Date(date).toLocaleDateString('pl-PL') : undefined
 }
 
 export function toDocumentData(offer: OfferPreview, { name, email, avatar, company }: OfferIssuer) {
@@ -42,17 +41,22 @@ export function toDocumentData(offer: OfferPreview, { name, email, avatar, compa
     }
 }
 
-export function toSummaryData(offer: OfferPreview, { name, email, company }: OfferIssuer) {
+export function toSummaryData(offer: OfferPreview, { name, email, company }: OfferIssuer): OfferSummaryData {
     return {
         offerNumber: offer.number,
-        offerDate: formatDocumentDate(offer.createdAt),
-        validUntil: formatDocumentDate(offer.validUntil),
-        clientName: offer.client.name,
+        title: offer.title,
+        createdAt: offer.createdAt,
+        offerDate: formatDate(offer.createdAt, 'short'),
+        validUntil: offer.validUntil ? formatDate(offer.validUntil, 'short') : undefined,
+        clientName: offer.client.company || offer.client.name,
         userLogoUrl: company?.logo ?? undefined,
         userLogoDarkUrl: company?.logoDark ?? undefined,
         userCompanyName: company?.name ?? name ?? undefined,
         userEmail: company?.email ?? (email || undefined),
         userPhone: company?.phone ?? undefined,
         userWebsite: company?.website ?? undefined,
+        totalNet: offer.totalNet,
+        totalGross: offer.totalGross,
+        currency: offer.currency,
     }
 }

@@ -51,6 +51,7 @@ export interface CreateContractData {
 }
 
 export interface UpdateContractData {
+    clientId?: string;
     title?: string;
     description?: string | null;
     status?: ContractStatus;

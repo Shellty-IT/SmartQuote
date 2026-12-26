@@ -13,7 +13,7 @@ import { usePdfPreview } from '@/hooks/usePdfPreview'
 import { useTranslations } from '@/i18n'
 import { contractsApi } from '@/lib/api'
 import { downloadContractDocument, getContractHtmlPreviewUrl } from '@/lib/document-pdf'
-import { mergeContractBlocks, type ContractBlocks, type ContractBlockTemplate } from '@/lib/pdf/contract-block-registry'
+import { resolveContractBlocks, type ContractBlocks, type ContractBlockTemplate } from '@/lib/pdf/contract-block-registry'
 import { downloadBlob } from '@/lib/utils'
 import type { Contract } from '@/types'
 
@@ -102,7 +102,9 @@ function BlockTemplate<K extends ContractBlockTemplate>({
 }: BlockTemplateProps<K>) {
     const t = useTranslations('contractDetailPage')
     const toast = useToast()
-    const [blocks, setBlocks] = useState<ContractBlocks[K]>(() => mergeContractBlocks[type](contract.blocks))
+    const [blocks, setBlocks] = useState<ContractBlocks[K]>(
+        () => resolveContractBlocks(type, contract.blocks, contract.number),
+    )
     const [isPreviewOpen, setIsPreviewOpen] = useState(false)
     const previewTitle = type === 'short' ? t.templateShortPreviewTitle : t.contractPreviewTitle
 

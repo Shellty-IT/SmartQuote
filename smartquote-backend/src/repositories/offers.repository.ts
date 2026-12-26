@@ -59,6 +59,8 @@ export interface CreateOfferData {
 }
 
 export interface UpdateOfferData {
+    clientId?: string | null;
+    leadId?: string | null;
     title?: string;
     description?: string | null;
     status?: OfferStatus;

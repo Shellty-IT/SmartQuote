@@ -62,6 +62,10 @@ jest.mock('../repositories/contracts.repository', () => ({
     ContractsRepository: jest.fn(),
 }));
 
+jest.mock('../repositories/clients.repository', () => ({
+    clientsRepository: { existsForUser: jest.fn() },
+}));
+
 // ─── Notes ───────────────────────────────────────────────────────────────────
 
 jest.mock('../repositories/notes.repository', () => ({
@@ -137,6 +141,7 @@ jest.mock('../config', () => ({
 
 import { OffersService } from '../services/offers.service';
 import { offersRepository } from '../repositories/offers.repository';
+import { clientsRepository } from '../repositories/clients.repository';
 import { ContractsService } from '../services/contracts.service';
 import { contractsRepository } from '../repositories/contracts.repository';
 import { NotesService } from '../services/notes.service';
@@ -148,6 +153,7 @@ import { followUpsRepository } from '../repositories/followups.repository';
 import { NotFoundError } from '../errors/domain.errors';
 
 const offersRepo = offersRepository as jest.Mocked<typeof offersRepository>;
+const clientsRepo = clientsRepository as jest.Mocked<typeof clientsRepository>;
 const contractsRepo = contractsRepository as jest.Mocked<typeof contractsRepository>;
 const notesRepo = notesRepository as jest.Mocked<typeof notesRepository>;
 const leadsRepo = leadsRepository as jest.Mocked<typeof leadsRepository>;
@@ -196,6 +202,42 @@ describe('OffersService — ownership (IDOR prevention)', () => {
             await expect(
                 offersService.update(RESOURCE_ID, OWNER_ID, { title: 'New title' }),
             ).resolves.not.toThrow();
+        });
+
+        it('clears emptied fields and leaves untouched ones alone', async () => {
+            offersRepo.findById.mockResolvedValue(MOCK_OFFER as never);
+            offersRepo.update.mockResolvedValue(MOCK_OFFER as never);
+
+            await offersService.update(RESOURCE_ID, OWNER_ID, { validUntil: null, notes: null });
+
+            const [, , data] = offersRepo.update.mock.calls[0];
+            expect(data).toMatchObject({ validUntil: null, notes: null });
+            expect(data.description).toBeUndefined();
+        });
+
+        it('moves the offer to another client of the same user', async () => {
+            offersRepo.findById.mockResolvedValue({ ...MOCK_OFFER, clientId: null, leadId: 'lead-1' } as never);
+            offersRepo.update.mockResolvedValue(MOCK_OFFER as never);
+            clientsRepo.existsForUser.mockResolvedValue(true);
+
+            await offersService.update(RESOURCE_ID, OWNER_ID, { clientId: 'client-2' });
+
+            expect(clientsRepo.existsForUser).toHaveBeenCalledWith('client-2', OWNER_ID);
+            expect(offersRepo.update).toHaveBeenCalledWith(
+                RESOURCE_ID,
+                OWNER_ID,
+                expect.objectContaining({ clientId: 'client-2', leadId: null }),
+            );
+        });
+
+        it('rejects a client that belongs to another user', async () => {
+            offersRepo.findById.mockResolvedValue(MOCK_OFFER as never);
+            clientsRepo.existsForUser.mockResolvedValue(false);
+
+            await expect(
+                offersService.update(RESOURCE_ID, OWNER_ID, { clientId: 'foreign-client' }),
+            ).rejects.toThrow(NotFoundError);
+            expect(offersRepo.update).not.toHaveBeenCalled();
         });
 
         it('sanitizes rich text before persisting an update', async () => {

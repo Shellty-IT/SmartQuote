@@ -13,6 +13,9 @@ const contractItemSchema = z.object({
     position: z.number().optional(),
 });
 
+const clearableDateSchema = z.string().optional()
+    .transform(val => val === undefined ? undefined : val ? new Date(val) : null);
+
 export const createContractSchema = z.object({
     body: z.object({
         title: z.string().min(1, 'Tytuł jest wymagany'),
@@ -33,11 +36,12 @@ export const createContractSchema = z.object({
 
 export const updateContractSchema = z.object({
     body: z.object({
+        clientId: z.string().min(1).optional(),
         title: z.string().min(1).optional(),
         description: z.string().optional(),
         status: z.enum(['DRAFT', 'PENDING_SIGNATURE', 'ACTIVE', 'COMPLETED', 'TERMINATED', 'EXPIRED']).optional(),
-        startDate: z.string().optional().transform(val => val ? new Date(val) : undefined),
-        endDate: z.string().optional().transform(val => val ? new Date(val) : undefined),
+        startDate: clearableDateSchema,
+        endDate: clearableDateSchema,
         signedAt: z.string().datetime().optional().transform(val => val ? new Date(val) : undefined),
         terms: z.string().optional(),
         paymentTerms: z.string().optional(),

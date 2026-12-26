@@ -39,6 +39,7 @@ export function BlockTemplate<K extends OfferBlockTemplate>({
     const preview = useMemo<OfferPreview>(() => ({
         number: offer.number,
         title: offer.title,
+        totalNet: Number(offer.totalNet ?? 0),
         totalGross: Number(offer.totalGross ?? 0),
         currency: offer.currency ?? 'PLN',
         paymentDays: offer.paymentDays ?? 14,

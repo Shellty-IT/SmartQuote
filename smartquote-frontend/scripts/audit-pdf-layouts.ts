@@ -81,7 +81,7 @@ const classicOffer: ClassicOfferData = {
     number: 'OFF/2026/AUDYT', title: 'Kompleksowa realizacja projektu cyfrowego',
     description: 'Oferta obejmuje pełny zakres prac projektowych, wdrożeniowych i szkoleniowych.',
     terms: 'Płatność w terminie 14 dni od daty wystawienia faktury. Rękojmia 12 miesięcy.',
-    status: 'SENT', totalNet: 20244, totalVat: 4656.12, totalGross: 24900, currency: 'PLN',
+    totalNet: 20244, totalVat: 4656.12, totalGross: 24900, currency: 'PLN',
     validUntil: '2026-07-05T00:00:00.000Z', paymentDays: 14, createdAt: '2026-06-21T10:00:00.000Z',
     client: { type: 'COMPANY', name: 'Jan Kowalski', company: 'Przykładowy Klub Sportowy Sp. z o.o.', nip: '1234567890', email: 'jan@example.com', phone: '+48 123 456 789', address: 'ul. Sportowa 1', city: 'Warszawa', postalCode: '00-001' },
     user: { name: 'Anna Nowak', email: 'kontakt@example.com', company: 'SmartQuote Studio', nip: '9876543210', phone: '+48 500 600 700', address: 'ul. Cyfrowa 7', city: 'Kraków', postalCode: '30-001', logo: null, website: 'https://example.com' },

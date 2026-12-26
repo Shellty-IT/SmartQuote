@@ -393,7 +393,7 @@ export function PricingEditor({ blocks, onChange }: { blocks: UniversalBlocks; o
                 />
             </Field>
 
-            <Field label="Cena nadpisana (priceOverride — puste = auto z pozycji oferty)">
+            <Field label="Cena własna (puste = suma z pozycji oferty)">
                 <input
                     type="number"
                     min={0}

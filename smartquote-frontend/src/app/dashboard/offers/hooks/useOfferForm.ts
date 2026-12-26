@@ -16,6 +16,7 @@ import type { OfferDocumentTemplate } from '@/lib/document-pdf';
 import { loadClassicOfferSettings, loadDefaultOfferBlocks } from '@/lib/default-templates';
 import type { OfferBlocks, OfferBlockTemplate } from '@/lib/pdf/offer-block-registry';
 import { resolveTemplatePrice } from '@/lib/offer-template-price';
+import { round2 } from '@/lib/pdf/money';
 import { getSteps } from '../new/constants';
 
 const TITLE_PREFIXES: Record<OfferDocumentTemplate, string> = {
@@ -39,9 +40,12 @@ export function calculateItemTotal(item: ExtendedOfferItem): OfferTotalsData {
     const discountMultiplier = 1 - discount / 100;
     const totalNet = quantity * unitPrice * discountMultiplier;
     const totalVat = totalNet * (vatRate / 100);
-    const totalGross = totalNet + totalVat;
 
-    return { totalNet, totalVat, totalGross };
+    return {
+        totalNet: round2(totalNet),
+        totalVat: round2(totalVat),
+        totalGross: round2(totalNet + totalVat),
+    };
 }
 
 function sumItems(items: ExtendedOfferItem[]): OfferTotalsData {
@@ -306,14 +310,15 @@ export function useOfferForm(options?: { initialData?: Offer }) {
         setIsSubmitting(true);
 
         try {
+            const emptyValue = isEditMode ? null : undefined;
             const data: CreateOfferInput = {
                 clientId: selectedClient?.id ?? null,
                 leadId: selectedLead?.id ?? null,
                 title: submittedTitle,
-                description: offerDetails.description || undefined,
-                validUntil: offerDetails.validUntil || undefined,
-                notes: offerDetails.notes || undefined,
-                terms: offerDetails.terms || undefined,
+                description: offerDetails.description || emptyValue,
+                validUntil: offerDetails.validUntil || emptyValue,
+                notes: offerDetails.notes || emptyValue,
+                terms: offerDetails.terms || emptyValue,
                 paymentDays: offerDetails.paymentDays,
                 requireAuditTrail: offerDetails.requireAuditTrail,
                 templateType,

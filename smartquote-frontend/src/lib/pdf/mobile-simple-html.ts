@@ -3,35 +3,27 @@
 // Design: teal #0D9488 + orange #F97316, Outfit font, clean B2C-friendly layout.
 
 import { buildHtmlDocument, escapeHtml as esc, safeHref, safeImageSrc } from './html-shell'
-import { resolveHeadlinePrice } from './money'
+import { checkIcon } from './icons'
+import { amountText, formatMoney, resolveHeadlinePrice, splitByPercent } from './money'
+import { externalHref, filledOr, websiteLabel, type OfferSummaryData } from './offer-summary'
 import { withPageBreakAfter } from './section-layout'
 import {
+    buildDefaultMobileSimpleBlocks,
     type MobileSimpleBlocks,
     type MobileSimpleSectionKey,
 } from './mobile-simple-blocks'
 
-export interface MobileSimpleOfferData {
-    offerNumber?: string
-    offerDate?: string
-    validUntil?: string
-    clientName?: string
-    userLogoUrl?: string
-    userLogoDarkUrl?: string
-    userCompanyName?: string
-    userEmail?: string
-    userPhone?: string
-    userWebsite?: string
-    totalNet?: number
-    totalGross?: number
-    currency?: string
-}
+export type MobileSimpleOfferData = OfferSummaryData
 
-// Puppeteer PDF generation only embeds the WOFF subset in embedded-fonts.ts, whose
-// unicode-range excludes the Dingbats block (U+2700-27BF) — a bare "✓" character
-// (as text or as CSS `content: '✓'`) renders blank in the exported PDF even though
-// it shows fine in the live browser preview. Use an inline SVG stroke instead.
-function checkIcon(color: string, size = 12): string {
-    return `<svg viewBox="0 0 16 16" width="${size}" height="${size}" fill="none" style="flex-shrink:0;"><path d="M3 8.5l3.2 3.2L13 4.5" stroke="${color}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+const DEFAULTS = buildDefaultMobileSimpleBlocks()
+
+function resolveProcessPrice(b: MobileSimpleBlocks['process'], offer: MobileSimpleOfferData) {
+    return resolveHeadlinePrice({
+        priceOverride: b.priceOverride,
+        priceType: b.priceType,
+        totalNet: offer.totalNet,
+        totalGross: offer.totalGross,
+    })
 }
 
 // ── Editor wrap helper ────────────────────────────────────────────────────────
@@ -49,17 +41,13 @@ function renderCover(
     offer: MobileSimpleOfferData,
     editorMode: boolean,
 ): string {
-    // Keep the cover price pill in sync with the actual offer total / override.
-    const coverPrice = resolveHeadlinePrice({
-        priceOverride: pricing.priceOverride,
-        priceType: pricing.priceType,
-        totalNet: offer.totalNet,
-        totalGross: offer.totalGross,
-    })
-    const coverPriceText = coverPrice.amount !== null
-        ? coverPrice.amount.toLocaleString('pl-PL')
-        : b.priceText
-    const coverPriceLabel = coverPrice.amount !== null ? `Cena ${coverPrice.label}` : b.priceLabel
+    const { amount, label } = resolveProcessPrice(pricing, offer)
+    const priceText = amount !== null
+        ? formatMoney(amount, offer.currency)
+        : amountText(filledOr(b.priceText, DEFAULTS.cover.priceText), offer.currency)
+    const priceLabel = amount !== null ? `Cena ${label}` : b.priceLabel
+    const projectName = filledOr(b.projectName, DEFAULTS.cover.projectName, offer.title) || b.projectName
+    const clientName = filledOr(b.clientName, DEFAULTS.cover.clientName, offer.clientName) || 'Twojej firmy'
 
     const promises = b.promises.map(p => `
         <div class="promise-item">
@@ -73,8 +61,8 @@ function renderCover(
     <div class="cover-inner">
         <div class="cover-left">
             <div class="cover-tag">${esc(b.coverTag)}</div>
-            <h1 class="cover-title">${esc(b.projectName)}</h1>
-            <p class="cover-subtitle">${esc(b.subtitlePrefix)} <strong>${esc(b.clientName || offer.clientName || 'Twojej firmy')}</strong></p>
+            <h1 class="cover-title">${esc(projectName)}</h1>
+            <p class="cover-subtitle">${esc(b.subtitlePrefix)} <strong>${esc(clientName)}</strong></p>
             <div class="cover-meta">
                 ${offer.offerNumber ? `<span class="meta-pill">Nr: ${esc(offer.offerNumber)}</span>` : ''}
                 ${offer.offerDate ? `<span class="meta-pill">Data: ${esc(offer.offerDate)}</span>` : ''}
@@ -85,8 +73,8 @@ function renderCover(
                     <div class="highlight-label">${esc(b.deliveryLabel)}</div>
                 </div>
                 <div class="highlight-card">
-                    <div class="highlight-value">${esc(coverPriceText)} zł</div>
-                    <div class="highlight-label">${esc(coverPriceLabel)}</div>
+                    <div class="highlight-value">${esc(priceText)}</div>
+                    <div class="highlight-label">${esc(priceLabel)}</div>
                 </div>
                 <div class="highlight-card">
                     <div class="highlight-value">${esc(b.platformCount)}</div>
@@ -99,7 +87,7 @@ function renderCover(
                 <div class="phone-frame">
                     <div class="phone-notch"></div>
                     <div class="phone-screen">
-                        <div class="app-nav">${esc(b.projectName)}</div>
+                        <div class="app-nav">${esc(projectName)}</div>
                         <div class="app-content">
                             <div class="app-tile app-tile-large"></div>
                             <div class="app-tiles-row">
@@ -128,8 +116,13 @@ function renderCover(
 
 function renderChecklist(
     b: MobileSimpleBlocks['checklist'],
+    currency: string | undefined,
     editorMode: boolean,
 ): string {
+    const optionPrice = (text: string) => {
+        const price = amountText(text, currency)
+        return /^\d/.test(price) ? `+ ${price}` : price
+    }
     const items = b.items.map(item => `
         <div class="check-item">
             <span class="check-icon">${checkIcon('#FFFFFF', 12)}</span>
@@ -144,7 +137,7 @@ function renderChecklist(
         <div class="option-card">
             <span class="option-emoji">${esc(opt.emoji)}</span>
             <div class="option-label">${esc(opt.label)}</div>
-            <div class="option-price">+${esc(opt.price)} zł</div>
+            <div class="option-price">${esc(optionPrice(opt.price))}</div>
         </div>
     `).join('')
 
@@ -158,13 +151,13 @@ function renderChecklist(
         ${items}
     </div>
     ${b.infoBoxText ? `<div class="info-box">${esc(b.infoBoxText)}</div>` : ''}
-    <div class="options-block">
+    ${options ? `<div class="options-block">
         <h3 class="options-title">${esc(b.optionsTitle)}</h3>
         <p class="options-lead">${esc(b.optionsLead)}</p>
         <div class="options-grid">
             ${options}
         </div>
-    </div>
+    </div>` : ''}
 </section>`
     return editorWrap(editorMode, 'checklist', inner)
 }
@@ -218,6 +211,7 @@ function renderTech(
 
 function renderProcess(
     b: MobileSimpleBlocks['process'],
+    footer: MobileSimpleBlocks['footer'],
     offer: MobileSimpleOfferData,
     editorMode: boolean,
 ): string {
@@ -240,18 +234,24 @@ function renderProcess(
         </div>
     `).join('')
 
-    // Headline = manual override or the offer's computed total for the chosen
-    // net/gross type; falls back to the legacy free-text priceNet when neither
-    // is available.
-    const resolvedPrice = resolveHeadlinePrice({
-        priceOverride: b.priceOverride,
-        priceType: b.priceType,
-        totalNet: offer.totalNet,
-        totalGross: offer.totalGross,
-    })
-    const displayPrice = resolvedPrice.amount !== null
-        ? resolvedPrice.amount.toLocaleString('pl-PL')
-        : b.priceNet
+    const { amount, label } = resolveProcessPrice(b, offer)
+    const priceText = amount !== null
+        ? formatMoney(amount, offer.currency)
+        : amountText(filledOr(b.priceNet, DEFAULTS.process.priceNet), offer.currency)
+    const [firstShare, secondShare] = amount !== null ? splitByPercent(amount, [b.payment1Percent, b.payment2Percent]) : []
+    const installment = (text: string, templateDefault: string, share?: number | null) =>
+        amountText(filledOr(text, templateDefault), offer.currency, share ? formatMoney(share, offer.currency) : '')
+    const payments = [
+        { percent: b.payment1Percent, when: 'Na start', amount: installment(b.payment1Amount, DEFAULTS.process.payment1Amount, firstShare) },
+        { percent: b.payment2Percent, when: 'Po wdrożeniu', amount: installment(b.payment2Amount, DEFAULTS.process.payment2Amount, secondShare) },
+    ].map(payment => `
+                    <div class="payment-row">
+                        <span class="payment-percent">${esc(payment.percent)}%</span>
+                        <span class="payment-desc">${payment.when}</span>
+                        <span class="payment-amount">${esc(payment.amount)}</span>
+                    </div>`).join('<div class="payment-divider"></div>')
+    const validUntil = b.validUntil || offer.validUntil
+    const contactEmail = filledOr(footer.contactEmail, DEFAULTS.footer.contactEmail, offer.userEmail)
 
     const inner = `
 <section class="section process-section">
@@ -266,27 +266,16 @@ function renderProcess(
         <div class="process-right">
             <div class="price-card">
                 <div class="price-card-header">Twoja inwestycja</div>
-                <div class="price-big">${esc(displayPrice)} <span class="price-currency">zł</span></div>
-                <div class="price-suffix">${esc(resolvedPrice.label)}</div>
+                <div class="price-big">${esc(priceText)}</div>
+                ${/\d/.test(priceText) ? `<div class="price-suffix">${esc(label)}</div>` : ''}
                 <ul class="price-includes">
                     ${includes}
                 </ul>
                 <div class="payment-schedule">
-                    <div class="payment-label">Harmonogram płatności</div>
-                    <div class="payment-row">
-                        <span class="payment-percent">${esc(b.payment1Percent)}%</span>
-                        <span class="payment-desc">Na start</span>
-                        <span class="payment-amount">${esc(b.payment1Amount)} zł</span>
-                    </div>
-                    <div class="payment-divider"></div>
-                    <div class="payment-row">
-                        <span class="payment-percent">${esc(b.payment2Percent)}%</span>
-                        <span class="payment-desc">Po wdrożeniu</span>
-                        <span class="payment-amount">${esc(b.payment2Amount)} zł</span>
-                    </div>
+                    <div class="payment-label">Harmonogram płatności</div>${payments}
                 </div>
-                ${b.validUntil ? `<div class="price-validity">Oferta ważna do: <strong>${esc(b.validUntil)}</strong></div>` : ''}
-                <div class="price-cta">Porozmawiajmy!</div>
+                ${validUntil ? `<div class="price-validity">Oferta ważna do: <strong>${esc(validUntil)}</strong></div>` : ''}
+                ${contactEmail ? `<a class="price-cta" href="${safeHref(`mailto:${contactEmail}`)}">Porozmawiajmy!</a>` : ''}
             </div>
         </div>
     </div>
@@ -306,32 +295,28 @@ function renderFooter(
 ): string {
     const companyName = offer.userCompanyName || ''
     const logoSrc = safeImageSrc(offer.userLogoDarkUrl || offer.userLogoUrl)
-    const websiteHref = safeHref(b.websiteUrl)
-    const linkedinHref = safeHref(b.linkedinUrl)
-    const githubHref = safeHref(b.githubUrl)
-    const contactEmailHref = safeHref(b.contactEmail ? `mailto:${b.contactEmail}` : '')
-    const contactPhoneHref = safeHref(b.contactPhone ? `tel:${b.contactPhone.replace(/\s/g, '')}` : '')
-    const userEmailHref = safeHref(offer.userEmail ? `mailto:${offer.userEmail}` : '')
-    const userPhoneHref = safeHref(offer.userPhone ? `tel:${offer.userPhone.replace(/\s/g, '')}` : '')
+    const website = filledOr(b.websiteUrl, DEFAULTS.footer.websiteUrl, offer.userWebsite)
+    const email = filledOr(b.contactEmail, DEFAULTS.footer.contactEmail, offer.userEmail)
+    const phone = filledOr(b.contactPhone, DEFAULTS.footer.contactPhone, offer.userPhone)
+    const linkedinHref = externalHref(b.linkedinUrl)
+    const githubHref = externalHref(b.githubUrl)
     const inner = `
-<footer class="footer pdf-full-bleed">
+<footer class="footer">
     <div class="footer-inner">
         <div class="footer-left">
             ${logoSrc ? `<img src="${logoSrc}" class="footer-logo" alt="Logo" />` : ''}
             ${companyName ? `<div class="footer-company">${esc(companyName)}</div>` : ''}
             <p class="footer-tagline">${esc(b.tagline)}</p>
             <div class="footer-links">
-                ${websiteHref ? `<a href="${websiteHref}" class="footer-link">${esc(b.websiteUrl)}</a>` : ''}
-                ${linkedinHref && b.linkedinUrl !== '#' ? `<a href="${linkedinHref}" class="footer-link">LinkedIn</a>` : ''}
-                ${githubHref && b.githubUrl !== '#' ? `<a href="${githubHref}" class="footer-link">GitHub</a>` : ''}
+                ${website ? `<a href="${externalHref(website)}" class="footer-link">${esc(websiteLabel(website))}</a>` : ''}
+                ${linkedinHref ? `<a href="${linkedinHref}" class="footer-link">LinkedIn</a>` : ''}
+                ${githubHref ? `<a href="${githubHref}" class="footer-link">GitHub</a>` : ''}
             </div>
         </div>
         <div class="footer-right">
             <div class="footer-contact-title">Kontakt</div>
-            ${contactEmailHref ? `<a href="${contactEmailHref}" class="footer-contact">${esc(b.contactEmail)}</a>` : ''}
-            ${contactPhoneHref ? `<a href="${contactPhoneHref}" class="footer-contact">${esc(b.contactPhone)}</a>` : ''}
-            ${userEmailHref ? `<a href="${userEmailHref}" class="footer-contact">${esc(offer.userEmail)}</a>` : ''}
-            ${userPhoneHref ? `<a href="${userPhoneHref}" class="footer-contact">${esc(offer.userPhone)}</a>` : ''}
+            ${email ? `<a href="${safeHref(`mailto:${email}`)}" class="footer-contact">${esc(email)}</a>` : ''}
+            ${phone ? `<a href="${safeHref(`tel:${phone.replace(/\s/g, '')}`)}" class="footer-contact">${esc(phone)}</a>` : ''}
         </div>
     </div>
     <div class="footer-bar">
@@ -350,9 +335,9 @@ function renderSection(
     editorMode: boolean,
 ): string {
     switch (key) {
-        case 'checklist': return renderChecklist(blocks.checklist, editorMode)
+        case 'checklist': return renderChecklist(blocks.checklist, offer.currency, editorMode)
         case 'tech': return renderTech(blocks.tech, editorMode)
-        case 'process': return renderProcess(blocks.process, offer, editorMode)
+        case 'process': return renderProcess(blocks.process, blocks.footer, offer, editorMode)
     }
 }
 
@@ -925,18 +910,9 @@ body {
 
 .price-big {
     padding: 20px 24px 4px;
-    font-size: 44px;
+    font-size: 36px;
     font-weight: 800;
-    line-height: 1;
-    display: flex;
-    align-items: baseline;
-    gap: 6px;
-}
-
-.price-currency {
-    font-size: 22px;
-    font-weight: 700;
-    opacity: 0.8;
+    line-height: 1.1;
 }
 
 .price-suffix {
@@ -1011,15 +987,16 @@ body {
 }
 
 .price-cta {
+    display: block;
     margin: 0 24px 24px;
-    background: var(--accent);
+    background: var(--accent-dark);
+    text-decoration: none;
     color: white;
     text-align: center;
     padding: 12px;
     border-radius: 10px;
     font-size: 14px;
     font-weight: 700;
-    cursor: pointer;
 }
 
 /* Guarantees */
@@ -1130,6 +1107,19 @@ body {
     @page { size: A4; margin: 10mm 0; }
     .cover { min-height: 100vh; }
     .section { break-inside: auto; page-break-inside: auto; }
+    .process-layout { grid-template-columns: 1fr 320px; gap: 32px; }
+    .step, .footer { break-inside: avoid; }
+}
+
+@media screen and (max-width: 640px) {
+    .cover-inner { flex-direction: column; align-items: flex-start; padding: 32px 22px 24px; }
+    .cover-highlights { flex-wrap: wrap; }
+    .cover-right { align-self: center; }
+    .cover-promises { padding: 14px 22px; gap: 14px; }
+    .section { padding: 36px 22px; }
+    .check-grid, .tech-grid, .process-layout, .guarantees-row, .footer-inner { grid-template-columns: 1fr; }
+    .options-grid { grid-template-columns: 1fr 1fr; }
+    .footer-inner, .footer-bar { padding-left: 22px; padding-right: 22px; }
 }
 `
 
@@ -1149,7 +1139,7 @@ export function buildMobileSimpleHtml(
         .join('\n')
 
     return buildHtmlDocument({
-        title: `${blocks.cover.projectName} — Aplikacja mobilna`,
+        title: `${filledOr(blocks.cover.projectName, DEFAULTS.cover.projectName, offer.title) || 'Oferta'} — Aplikacja mobilna`,
         css: CSS,
         body: `${withPageBreakAfter(renderCover(blocks.cover, blocks.process, offer, editorMode), blocks.pageBreakAfter.includes('cover'))}
 ${sections}

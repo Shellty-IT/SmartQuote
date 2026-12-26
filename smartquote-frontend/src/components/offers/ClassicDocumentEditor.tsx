@@ -40,7 +40,6 @@ export interface ClassicDocumentEditorProps {
     number: string
     createdAt: string
     currency?: string
-    status?: string
     previewClient: ClassicOfferData['client']
     previewUser: ClassicOfferData['user']
     details: OfferDetails
@@ -60,7 +59,6 @@ export function ClassicDocumentEditor({
     number,
     createdAt,
     currency = 'PLN',
-    status = 'DRAFT',
     previewClient,
     previewUser,
     details,
@@ -91,6 +89,7 @@ export function ClassicDocumentEditor({
                 discount: it.discount ?? 0,
                 totalNet,
                 variantName: it.variantName.trim() || null,
+                isOptional: it.isOptional,
             }
         })
         return {
@@ -98,7 +97,6 @@ export function ClassicDocumentEditor({
             title: details.title,
             description: toPlainText(details.description),
             terms: toPlainText(details.terms),
-            status,
             totalNet: totals.totalNet,
             totalVat: totals.totalVat,
             totalGross: totals.totalGross,
@@ -110,7 +108,7 @@ export function ClassicDocumentEditor({
             user: previewUser,
             items: mappedItems,
         }
-    }, [number, details, status, totals, currency, createdAt, previewClient, previewUser, items])
+    }, [number, details, totals, currency, createdAt, previewClient, previewUser, items])
 
     const srcDoc = useMemo(() => applyPdfPreviewMode(buildClassicHtml(offerData, { editorMode: true })), [offerData])
 

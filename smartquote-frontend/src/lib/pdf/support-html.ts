@@ -4,21 +4,16 @@
 
 import { buildHtmlDocument, escapeHtml as esc, safeHref, safeImageSrc } from './html-shell'
 import { checkIcon, xIcon } from './icons'
-import { withPageBreakAfter } from './section-layout'
-import type { SupportBlocks } from './support-blocks'
+import { sectionNumber, withPageBreakAfter } from './section-layout'
+import { formatDate, resolveValidUntil } from './document-date'
+import { amountText, formatMoney, resolvePriceBreakdown } from './money'
+import { filledOr, websiteHref, websiteLabel, type OfferSummaryData } from './offer-summary'
+import { buildDefaultSupportBlocks, type SupportBlocks } from './support-blocks'
 
-export interface SupportOfferData {
-    offerNumber?: string
-    offerDate?: string
-    validUntil?: string
-    clientName?: string
-    userLogoUrl?: string
-    userLogoDarkUrl?: string
-    userCompanyName?: string
-    userEmail?: string
-    userPhone?: string
-    userWebsite?: string
-}
+export type SupportOfferData = OfferSummaryData
+
+const DEFAULTS = buildDefaultSupportBlocks()
+const PRICE_TO_AGREE = 'do ustalenia'
 
 // ── Utility ───────────────────────────────────────────────────────────────────
 
@@ -55,6 +50,7 @@ body{margin:0;background:#E2E8F0;font-family:'Outfit Variable','Outfit',system-u
   .wm{font-size:80px;top:10px;right:18px;}
   .cover-mon{margin-top:8px;}
 }
+.pkg-badge{white-space:nowrap;}
 @media print{
   body{background:#fff;}
   .page{padding:0 !important;}
@@ -63,11 +59,14 @@ body{margin:0;background:#E2E8F0;font-family:'Outfit Variable','Outfit',system-u
   .page-break{page-break-before:always;}
   /* Sections are allowed to flow across pages; only individual cards/rows stay atomic */
   .pkg-card,.prio-card,.sla-table tr{break-inside:avoid;}
+  .pkg-feat{transform:none !important;}
   /* Cap large headings so stress-filled text doesn't take up an entire page */
   .sec h2, .cover h1 { font-size: 24px !important; line-height: 1.35 !important; }
   thead{display:table-header-group;}
   @page{size:A4;margin:10mm 0;}
-  .cover{min-height:100vh;}
+  .cover,.foot{min-height:100vh;display:flex;flex-direction:column;}
+  .cover-body{flex:1;display:flex;flex-direction:column;}
+  .cover-grid,.foot-body{margin-top:auto;margin-bottom:auto;}
 }
 ${editorMode ? `
 .sq-block{cursor:pointer;position:relative;transition:outline .15s;}
@@ -83,9 +82,7 @@ function renderCover(b: SupportBlocks, offer: SupportOfferData, editorMode: bool
     const offerNum = esc(offer.offerNumber ?? '2025/SLA/001')
     const offerDate = esc(offer.offerDate ?? '')
     const clientName = esc(offer.clientName ?? 'NAZWA FIRMY')
-    const websiteValue = b.cover.websiteUrl || offer.userWebsite || 'www.twoja-strona.pl'
-    const website = esc(websiteValue)
-    const websiteHref = safeHref(/^https?:\/\//i.test(websiteValue) ? websiteValue : `https://${websiteValue}`)
+    const website = filledOr(b.cover.websiteUrl, DEFAULTS.cover.websiteUrl, offer.userWebsite)
     const logoUrl = safeImageSrc(offer.userLogoDarkUrl || offer.userLogoUrl)
 
     const rows = b.cover.monitorRows.map(r =>
@@ -98,14 +95,14 @@ function renderCover(b: SupportBlocks, offer: SupportOfferData, editorMode: bool
 
     const logoEl = logoUrl
         ? `<img src="${logoUrl}" alt="logo" style="width:46px;height:46px;border-radius:10px;object-fit:contain;">`
-        : `<div style="width:46px;height:46px;border-radius:10px;border:1.5px dashed rgba(255,255,255,0.4);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;letter-spacing:1px;color:rgba(255,255,255,0.85);">LOGO</div>`
+        : `<span style="font-size:19px;font-weight:700;">${esc(offer.userCompanyName ?? '')}</span>`
 
     const inner = `
 <section class="cover pdf-full-bleed" style="position:relative;background:#0F4C75;color:#fff;padding:40px 48px 44px;overflow:hidden;">
   <div class="cover-pattern" style="position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,0.05) 1.4px,transparent 1.4px);background-size:22px 22px;z-index:0;"></div>
-  <div style="position:relative;z-index:1;">
+  <div class="cover-body" style="position:relative;z-index:1;">
     <div class="cover-top" style="display:grid;grid-template-columns:1fr auto;align-items:center;gap:16px;margin-bottom:44px;">
-      <div style="display:flex;align-items:center;gap:14px;">${logoEl}<a href="${websiteHref}" class="lnk" style="font-size:14px;">${website}</a></div>
+      <div style="display:flex;align-items:center;gap:14px;">${logoEl}${website ? `<a href="${safeHref(websiteHref(website))}" class="lnk" style="font-size:14px;">${esc(websiteLabel(website))}</a>` : ''}</div>
       <div style="display:inline-flex;align-items:center;gap:12px;background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.16);padding:8px 16px;border-radius:999px;font-size:13px;"><span style="opacity:.7;">Oferta nr</span><span style="font-weight:600;">${offerNum}</span><span style="opacity:.35;">&#183;</span><span style="opacity:.7;">${offerDate}</span></div>
     </div>
     <div class="cover-grid" style="display:grid;grid-template-columns:1.05fr 0.95fr;gap:40px;align-items:center;">
@@ -137,7 +134,7 @@ function renderCover(b: SupportBlocks, offer: SupportOfferData, editorMode: bool
 
 // ── S2 — Benefits ─────────────────────────────────────────────────────────────
 
-function renderBenefits(b: SupportBlocks['benefits'], editorMode: boolean): string {
+function renderBenefits(b: SupportBlocks['benefits'], editorMode: boolean, num: number): string {
     const withoutRows = b.withoutItems.map(it =>
         `<div style="display:flex;gap:12px;align-items:flex-start;"><span style="margin-top:3px;">${xIcon('#EF4444', 16)}</span><div><div style="font-weight:600;color:#0F172A;">${esc(it.title)}</div><div style="font-size:14px;color:#475569;">${esc(it.description)}</div></div></div>`
     ).join('')
@@ -148,7 +145,7 @@ function renderBenefits(b: SupportBlocks['benefits'], editorMode: boolean): stri
 
     const inner = `
 <section class="sec" style="position:relative;background:#F0FDF9;padding:56px 48px;overflow:hidden;">
-  <span class="wm">02</span>
+  <span class="wm">${sectionNumber(num)}</span>
   <div style="position:relative;z-index:1;">
     <h2 style="margin:0 0 6px;font-size:30px;font-weight:700;letter-spacing:-0.5px;color:#0F172A;">${esc(b.sectionTitle)}</h2>
     <p style="margin:0 0 32px;color:#475569;font-size:16px;">${esc(b.sectionLead)}</p>
@@ -172,6 +169,10 @@ function renderBenefits(b: SupportBlocks['benefits'], editorMode: boolean): stri
 
 // ── S3 — Packages ─────────────────────────────────────────────────────────────
 
+function planPrice(price: string): string {
+    return price === DEFAULTS.packages.plans[0].price ? PRICE_TO_AGREE : price
+}
+
 function renderPlan(plan: SupportBlocks['packages']['plans'][0]): string {
     const features = plan.features.map(f =>
         f.included
@@ -184,11 +185,11 @@ function renderPlan(plan: SupportBlocks['packages']['plans'][0]): string {
     if (plan.highlighted) {
         return `
 <div class="pkg-card pkg-feat" style="position:relative;border:2px solid #0F4C75;border-radius:12px;overflow:hidden;box-shadow:0 12px 40px rgba(15,76,117,0.2);transform:scale(1.03);">
-  <div style="position:absolute;top:14px;left:50%;transform:translateX(-50%);background:#10B981;color:#fff;font-size:11px;font-weight:700;letter-spacing:0.5px;padding:5px 14px;border-radius:999px;white-space:nowrap;z-index:2;box-shadow:0 4px 12px rgba(16,185,129,0.4);">&#9733; NAJPOPULARNIEJSZY</div>
-  <div style="background:linear-gradient(135deg,#0F4C75,#1a6a9a);padding:34px 22px 20px;color:#fff;">
+  <div class="pkg-badge" style="position:absolute;top:14px;left:50%;transform:translateX(-50%);background:#10B981;color:#fff;font-size:11px;font-weight:700;letter-spacing:0.5px;padding:5px 14px;border-radius:999px;z-index:2;box-shadow:0 4px 12px rgba(16,185,129,0.4);">&#9733; NAJPOPULARNIEJSZY</div>
+  <div style="background:linear-gradient(135deg,#0F4C75,#1a6a9a);padding:50px 22px 20px;color:#fff;">
     <div style="font-weight:700;letter-spacing:1px;font-size:15px;">${esc(plan.name)}</div>
     <div style="font-size:13px;color:rgba(255,255,255,0.75);margin-top:4px;min-height:34px;">${esc(plan.tagline)}</div>
-    <div style="margin-top:14px;font-size:30px;font-weight:700;">${esc(plan.price)}</div>
+    <div style="margin-top:14px;font-size:30px;font-weight:700;">${esc(planPrice(plan.price))}</div>
     <div style="font-size:12px;color:rgba(255,255,255,0.55);margin-top:2px;">netto + VAT</div>
   </div>
   <div style="padding:22px;background:#fff;">
@@ -202,12 +203,12 @@ function renderPlan(plan: SupportBlocks['packages']['plans'][0]): string {
         return `
 <div class="pkg-card" style="border:1px solid #E2E8F0;border-radius:12px;overflow:hidden;box-shadow:0 4px 20px rgba(15,76,117,0.06);">
   <div style="background:#0F172A;padding:22px 22px 20px;color:#fff;">
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+    <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
       <div style="font-weight:700;letter-spacing:1px;font-size:15px;">${esc(plan.name)}</div>
       <span style="font-size:10px;font-weight:700;letter-spacing:0.5px;color:#0F172A;background:#FCD34D;padding:4px 10px;border-radius:999px;white-space:nowrap;">&#9670; PE&#321;NA OCHRONA</span>
     </div>
     <div style="font-size:13px;color:rgba(255,255,255,0.7);margin-top:6px;min-height:34px;">${esc(plan.tagline)}</div>
-    <div style="margin-top:14px;font-size:30px;font-weight:700;color:#FCD34D;">${esc(plan.price)}</div>
+    <div style="margin-top:14px;font-size:30px;font-weight:700;color:#FCD34D;">${esc(planPrice(plan.price))}</div>
     <div style="font-size:12px;color:rgba(255,255,255,0.5);margin-top:2px;">netto + VAT</div>
   </div>
   <div style="padding:22px;">
@@ -222,7 +223,7 @@ function renderPlan(plan: SupportBlocks['packages']['plans'][0]): string {
   <div style="background:#F8FAFC;padding:22px 22px 20px;border-bottom:1px solid #E2E8F0;">
     <div style="font-weight:700;letter-spacing:1px;font-size:15px;color:#0F172A;">${esc(plan.name)}</div>
     <div style="font-size:13px;color:#475569;margin-top:4px;min-height:34px;">${esc(plan.tagline)}</div>
-    <div style="margin-top:14px;font-size:30px;font-weight:700;color:#0F4C75;">${esc(plan.price)}</div>
+    <div style="margin-top:14px;font-size:30px;font-weight:700;color:#0F4C75;">${esc(planPrice(plan.price))}</div>
     <div style="font-size:12px;color:#94A3B8;margin-top:2px;">netto + VAT</div>
   </div>
   <div style="padding:22px;">
@@ -232,16 +233,17 @@ function renderPlan(plan: SupportBlocks['packages']['plans'][0]): string {
 </div>`
 }
 
-function renderPackages(b: SupportBlocks['packages'], editorMode: boolean): string {
+function renderPackages(b: SupportBlocks['packages'], offer: SupportOfferData, editorMode: boolean, num: number): string {
     const plansHtml = b.plans.map(p => renderPlan(p)).join('')
+    const contactEmail = filledOr(b.contactEmail, DEFAULTS.packages.contactEmail, offer.userEmail)
     const inner = `
 <section class="sec page-break" style="position:relative;background:#fff;padding:60px 48px;overflow:hidden;">
-  <span class="wm">03</span>
+  <span class="wm">${sectionNumber(num)}</span>
   <div style="position:relative;z-index:1;">
     <h2 style="margin:0 0 6px;font-size:30px;font-weight:700;letter-spacing:-0.5px;color:#0F172A;">${esc(b.sectionTitle)}</h2>
     <p style="margin:0 0 38px;color:#475569;font-size:16px;">${esc(b.sectionLead)}</p>
     <div class="pkg-grid" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:18px;align-items:start;">${plansHtml}</div>
-    <p style="margin:28px 0 0;text-align:center;font-style:italic;color:#475569;font-size:14px;">Nie wiesz kt&#243;ry wybra&#263;? <a href="${safeHref(`mailto:${b.contactEmail}`)}" class="lnk">${esc(b.contactEmail)}</a> &#8212; pomo&#380;e dobrze dobra&#263; pakiet.</p>
+    ${contactEmail ? `<p style="margin:28px 0 0;text-align:center;font-style:italic;color:#475569;font-size:14px;">Nie wiesz, kt&#243;ry wybra&#263;? <a href="${safeHref(`mailto:${contactEmail}`)}" class="lnk">${esc(contactEmail)}</a> &#8212; pomog&#281; dobra&#263; pakiet.</p>` : ''}
   </div>
 </section>`
     return editorWrap(editorMode, 'packages', inner)
@@ -249,7 +251,7 @@ function renderPackages(b: SupportBlocks['packages'], editorMode: boolean): stri
 
 // ── S4 — Scope ────────────────────────────────────────────────────────────────
 
-function renderScope(b: SupportBlocks['scope'], editorMode: boolean): string {
+function renderScope(b: SupportBlocks['scope'], editorMode: boolean, num: number): string {
     const includedRows = b.included.map(it =>
         `<div style="display:flex;gap:11px;"><span style="margin-top:3px;">${checkIcon('#16A34A')}</span><div><div style="font-weight:600;color:#0F172A;font-size:15px;">${esc(it.title)}</div><div style="font-size:13px;color:#475569;">${esc(it.description)}</div></div></div>`
     ).join('')
@@ -260,7 +262,7 @@ function renderScope(b: SupportBlocks['scope'], editorMode: boolean): string {
 
     const inner = `
 <section class="sec" style="position:relative;background:#F0FDF9;padding:56px 48px;overflow:hidden;">
-  <span class="wm">04</span>
+  <span class="wm">${sectionNumber(num)}</span>
   <div style="position:relative;z-index:1;">
     <h2 style="margin:0 0 6px;font-size:30px;font-weight:700;letter-spacing:-0.5px;color:#0F172A;">${esc(b.sectionTitle)}</h2>
     <p style="margin:0 0 32px;color:#475569;font-size:16px;">${esc(b.sectionLead)}</p>
@@ -295,7 +297,7 @@ const SLA_BADGE_CLASS: Record<string, string> = {
     low: 'status-ok',
 }
 
-function renderSla(b: SupportBlocks['sla'], editorMode: boolean): string {
+function renderSla(b: SupportBlocks['sla'], editorMode: boolean, num: number): string {
     const priorityCards = b.rows.map(row =>
         `<div class="prio-card" style="border:1px solid #E2E8F0;border-radius:12px;overflow:hidden;box-shadow:0 4px 20px rgba(15,76,117,0.05);">
           <div style="height:6px;background:${SLA_COLORS[row.colorClass] ?? '#94A3B8'};"></div>
@@ -319,7 +321,7 @@ function renderSla(b: SupportBlocks['sla'], editorMode: boolean): string {
 
     const inner = `
 <section class="sec page-break" style="position:relative;background:#fff;padding:60px 48px;overflow:hidden;">
-  <span class="wm">05</span>
+  <span class="wm">${sectionNumber(num)}</span>
   <div style="position:relative;z-index:1;">
     <h2 style="margin:0 0 6px;font-size:30px;font-weight:700;letter-spacing:-0.5px;color:#0F172A;">${esc(b.sectionTitle)}</h2>
     <p style="margin:0 0 30px;color:#475569;font-size:16px;max-width:70ch;">${esc(b.sectionLead)}</p>
@@ -347,7 +349,7 @@ function renderSla(b: SupportBlocks['sla'], editorMode: boolean): string {
 
 // ── S6 — Process ─────────────────────────────────────────────────────────────
 
-function renderProcess(b: SupportBlocks['process'], editorMode: boolean): string {
+function renderProcess(b: SupportBlocks['process'], editorMode: boolean, num: number): string {
     const stepColors = ['#0F4C75', '#10B981', '#0F4C75', '#0F4C75', '#10B981']
     const steps = b.steps.map((step, i) => {
         const isLast = i === b.steps.length - 1
@@ -372,10 +374,10 @@ function renderProcess(b: SupportBlocks['process'], editorMode: boolean): string
 
     const inner = `
 <section class="sec" style="position:relative;background:#F0FDF9;padding:56px 48px;overflow:hidden;">
-  <span class="wm">06</span>
+  <span class="wm">${sectionNumber(num)}</span>
   <div style="position:relative;z-index:1;">
     <h2 style="margin:0 0 32px;font-size:30px;font-weight:700;letter-spacing:-0.5px;color:#0F172A;">${esc(b.sectionTitle)}</h2>
-    <div class="flow-grid" style="display:grid;grid-template-columns:1.5fr 1fr;gap:32px;align-items:start;">
+    <div class="flow-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:start;">
       <div style="display:flex;flex-direction:column;">${steps}</div>
       <div style="background:#fff;border:1px solid #E2E8F0;border-radius:12px;padding:22px;box-shadow:0 4px 20px rgba(15,76,117,0.06);">
         <div style="font-weight:700;color:#0F172A;font-size:16px;margin-bottom:16px;">Kana&#322;y zg&#322;osze&#324;</div>
@@ -393,24 +395,22 @@ function renderProcess(b: SupportBlocks['process'], editorMode: boolean): string
 
 // ── S7 — Pricing ─────────────────────────────────────────────────────────────
 
-function renderPricing(b: SupportBlocks['pricing'], editorMode: boolean): string {
+function renderPricing(b: SupportBlocks['pricing'], editorMode: boolean, num: number): string {
     const pkgs = [b.basicPricing, b.standardPricing, b.premiumPricing]
 
     const rows7a = [
-        { label: 'Cena miesi&#281;czna', vals: pkgs.map(p => p.monthlyPrice) },
+        { label: 'Cena miesi&#281;czna', vals: pkgs.map(p => amountText(p.monthlyPrice.replace(/zł/i, ''), 'PLN', PRICE_TO_AGREE)) },
         { label: 'Godziny w puli', vals: pkgs.map(p => p.hours) },
-        { label: 'Dodatkowa godzina poza pul&#261;', vals: pkgs.map(p => p.extraHourRate) },
+        { label: 'Dodatkowa godzina poza pul&#261;', vals: pkgs.map(p => amountText(p.extraHourRate.replace(/zł/i, ''), 'PLN', PRICE_TO_AGREE)) },
         { label: 'Okres wypowiedzenia', vals: pkgs.map(p => p.noticePeriod) },
-        { label: 'Dost&#281;pno&#347;&#263; weekendowa', vals: pkgs.map(p => p.weekendAvailability ? '__YES__' : '&#8212;') },
+        { label: 'Dost&#281;pno&#347;&#263; weekendowa', vals: pkgs.map(p => p.weekendAvailability) },
     ]
 
     const tableRows = rows7a.map((row, ri) => {
         const tds = row.vals.map((v, ci) => {
             const isStd = ci === 1
-            const isNo = v === '&#8212;'
-            const isYes = v === '__YES__'
-            const color = isNo ? '#94A3B8' : isYes ? '#16A34A' : '#334155'
-            const display = isYes ? `${checkIcon('#16A34A', 12)} Tak` : v
+            const color = v === false ? '#94A3B8' : v === true ? '#16A34A' : '#334155'
+            const display = v === true ? `${checkIcon('#16A34A', 12)} Tak` : v === false ? '&#8212;' : esc(v)
             return `<td style="padding:13px 16px;${isStd ? 'background:#F0FDF9;font-weight:600;' : ''}color:${color};"><span style="display:inline-flex;align-items:center;gap:6px;">${display}</span></td>`
         }).join('')
         const bg = ri % 2 !== 0 ? 'background:#F8FAFC;' : ''
@@ -421,17 +421,19 @@ function renderPricing(b: SupportBlocks['pricing'], editorMode: boolean): string
         `<div style="display:flex;gap:14px;"><div style="font-size:24px;line-height:1;flex:none;">${esc(t.icon)}</div><div><div style="font-weight:600;color:#0F172A;">${esc(t.title)}</div><div style="font-size:14px;color:#475569;">${esc(t.value)}</div></div></div>`
     ).join('')
 
+    const reportDay = filledOr(b.reportDay, DEFAULTS.pricing.reportDay)
+    const reportEmail = filledOr(b.reportEmail, DEFAULTS.pricing.reportEmail)
     const reportItems = b.reportItems.map(item =>
         `<div style="display:flex;align-items:center;gap:10px;font-size:14px;color:#334155;">${checkIcon('#10B981')}${esc(item)}</div>`
     ).join('')
 
     const inner = `
 <section class="sec page-break" style="position:relative;background:#fff;padding:60px 48px;overflow:hidden;">
-  <span class="wm">07</span>
+  <span class="wm">${sectionNumber(num)}</span>
   <div style="position:relative;z-index:1;">
     <h2 style="margin:0 0 30px;font-size:30px;font-weight:700;letter-spacing:-0.5px;color:#0F172A;">${esc(b.sectionTitle)}</h2>
 
-    <div style="font-size:13px;font-weight:700;letter-spacing:1.5px;color:#0F4C75;margin-bottom:14px;">7A &#183; ZESTAWIENIE CEN</div>
+    <div style="font-size:13px;font-weight:700;letter-spacing:1.5px;color:#0F4C75;margin-bottom:14px;">${num}A &#183; ZESTAWIENIE CEN</div>
     <div class="sla-wrap" style="border:1px solid #E2E8F0;border-radius:8px;overflow:hidden;margin-bottom:14px;">
       <table class="sla-table" style="width:100%;border-collapse:collapse;font-size:14px;">
         <thead>
@@ -447,14 +449,14 @@ function renderPricing(b: SupportBlocks['pricing'], editorMode: boolean): string
     </div>
     <p style="margin:0 0 36px;font-size:13px;color:#94A3B8;">Faktury wystawiane do ${esc(b.invoiceDay)} dnia ka&#380;dego miesi&#261;ca. Forma p&#322;atno&#347;ci: przelew.</p>
 
-    <div style="font-size:13px;font-weight:700;letter-spacing:1.5px;color:#0F4C75;margin-bottom:18px;">7B &#183; WARUNKI UMOWY</div>
+    <div style="font-size:13px;font-weight:700;letter-spacing:1.5px;color:#0F4C75;margin-bottom:18px;">${num}B &#183; WARUNKI UMOWY</div>
     <div class="terms-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:18px 28px;margin-bottom:38px;">${termsGrid}</div>
 
-    <div style="font-size:13px;font-weight:700;letter-spacing:1.5px;color:#0F4C75;margin-bottom:14px;">7C &#183; RAPORTOWANIE MIESI&#280;CZNE</div>
+    <div style="font-size:13px;font-weight:700;letter-spacing:1.5px;color:#0F4C75;margin-bottom:14px;">${num}C &#183; RAPORTOWANIE MIESI&#280;CZNE</div>
     <div style="background:#F8FAFC;border-left:4px solid #10B981;border-radius:0 12px 12px 0;padding:24px 26px;">
       <div style="font-weight:700;color:#0F172A;font-size:17px;margin-bottom:16px;">Co otrzymujesz co miesi&#261;c</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">${reportItems}</div>
-      <div style="margin-top:18px;font-style:italic;color:#94A3B8;font-size:13px;">Raport wysy&#322;any do ${esc(b.reportDay)} dnia nast&#281;pnego miesi&#261;ca na adres ${esc(b.reportEmail)}.</div>
+      <div class="two-col" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">${reportItems}</div>
+      <div style="margin-top:18px;font-style:italic;color:#94A3B8;font-size:13px;">Raport wysy&#322;any ${reportDay ? `do ${esc(reportDay)} dnia nast&#281;pnego miesi&#261;ca` : 'co miesi&#261;c'}${reportEmail ? ` na adres ${esc(reportEmail)}` : ''}.</div>
     </div>
   </div>
 </section>`
@@ -464,25 +466,34 @@ function renderPricing(b: SupportBlocks['pricing'], editorMode: boolean): string
 // ── S8 — Footer ───────────────────────────────────────────────────────────────
 
 function renderFooter(b: SupportBlocks, offer: SupportOfferData, editorMode: boolean): string {
+    const blocksCount = b.sections.length + 2
     const foot = b.footer
     const offerNum = esc(offer.offerNumber ?? '2025/SLA/001')
     const offerDate = esc(offer.offerDate ?? '')
-    const validUntil = esc(offer.validUntil ?? foot.validityDate)
+    const validUntil = esc(offer.validUntil
+        ?? (offer.createdAt ? formatDate(resolveValidUntil({ createdAt: offer.createdAt }, b.cover.validityDays), 'short') : foot.validityDate ?? ''))
+    const email = filledOr(foot.contactEmail, DEFAULTS.footer.contactEmail, offer.userEmail)
+    const phone = filledOr(foot.contactPhone, DEFAULTS.footer.contactPhone, offer.userPhone)
+    const website = filledOr(foot.websiteUrl, DEFAULTS.footer.websiteUrl, offer.userWebsite)
+    const startDate = filledOr(foot.startDate, DEFAULTS.footer.startDate)
+    const startLabel = /[.!?]\s*$/.test(foot.ctaLead) ? 'Planowany start:' : ''
+    const price = resolvePriceBreakdown({ priceOverride: b.pricing.priceOverride, priceType: 'net', vatRate: b.pricing.vat, totalNet: offer.totalNet, totalGross: offer.totalGross })
+    const packagePrice = filledOr(foot.selectedPackagePrice, DEFAULTS.footer.selectedPackagePrice, price && `${formatMoney(price.net, offer.currency)} netto`)
     const logoUrl = safeImageSrc(offer.userLogoDarkUrl || offer.userLogoUrl)
 
     const logoEl = logoUrl
         ? `<img src="${logoUrl}" alt="logo" style="width:40px;height:40px;border-radius:9px;object-fit:contain;">`
-        : `<div style="width:40px;height:40px;border-radius:9px;border:1.5px dashed rgba(255,255,255,0.35);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;letter-spacing:1px;color:rgba(255,255,255,0.8);">LOGO</div>`
+        : `<span style="font-size:17px;font-weight:700;">${esc(offer.userCompanyName ?? '')}</span>`
 
     const inner = `
 <footer class="foot pdf-full-bleed" style="position:relative;background:#0F172A;color:#fff;padding:56px 48px 40px;overflow:hidden;">
-  <span class="wm wm-l">08</span>
-  <div style="position:relative;z-index:1;">
+  <span class="wm wm-l">${sectionNumber(blocksCount)}</span>
+  <div class="foot-body" style="position:relative;z-index:1;">
     <div style="text-align:center;max-width:60ch;margin:0 auto;">
       <h2 style="margin:0;font-size:32px;font-weight:700;letter-spacing:-0.5px;line-height:1.15;">${esc(foot.ctaHeadline)}</h2>
-      <p style="margin:16px 0 28px;color:rgba(255,255,255,0.7);font-size:16px;">${esc(foot.ctaLead)} <strong>${esc(foot.startDate)}</strong>.</p>
+      <p style="margin:16px 0 28px;color:rgba(255,255,255,0.7);font-size:16px;">${esc(foot.ctaLead)}${startDate ? ` ${startLabel} <strong>${esc(startDate)}</strong>.` : ''}</p>
       <a href="#" data-sq-action="accept" style="display:inline-block;background:#10B981;color:#0F172A;font-weight:700;font-size:16px;padding:16px 38px;border-radius:999px;text-decoration:none;box-shadow:0 8px 24px rgba(16,185,129,0.3);">${esc(foot.ctaButtonLabel)}</a>
-      <div style="margin-top:16px;font-size:13px;color:rgba(255,255,255,0.5);">Oferta wa&#380;na do ${validUntil}</div>
+      ${validUntil ? `<div style="margin-top:16px;font-size:13px;color:rgba(255,255,255,0.5);">Oferta wa&#380;na do ${validUntil}</div>` : ''}
     </div>
     <div style="height:1px;background:rgba(255,255,255,0.1);margin:40px 0 32px;"></div>
     <div class="foot-grid" style="display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:28px;align-items:start;">
@@ -493,20 +504,20 @@ function renderFooter(b: SupportBlocks, offer: SupportOfferData, editorMode: boo
       <div>
         <div style="font-size:12px;font-weight:600;letter-spacing:1px;color:rgba(255,255,255,0.4);margin-bottom:12px;">KONTAKT</div>
         <div style="display:flex;flex-direction:column;gap:8px;font-size:14px;color:rgba(255,255,255,0.8);">
-          <a href="${safeHref(`mailto:${foot.contactEmail}`)}" class="lnk">${esc(foot.contactEmail)}</a>
-          <span>${esc(foot.contactPhone)}</span>
-          <a href="${safeHref(/^https?:\/\//i.test(foot.websiteUrl) ? foot.websiteUrl : `https://${foot.websiteUrl}`)}" class="lnk">${esc(foot.websiteUrl)}</a>
+          ${email ? `<a href="${safeHref(`mailto:${email}`)}" class="lnk">${esc(email)}</a>` : ''}
+          ${phone ? `<span>${esc(phone)}</span>` : ''}
+          ${website ? `<a href="${safeHref(websiteHref(website))}" class="lnk">${esc(websiteLabel(website))}</a>` : ''}
         </div>
       </div>
       <div>
         <div style="font-size:12px;font-weight:600;letter-spacing:1px;color:rgba(255,255,255,0.4);margin-bottom:12px;">WYBRANY PAKIET</div>
         <div style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.1);border-radius:10px;padding:16px;">
           <div style="font-size:18px;font-weight:700;color:#10B981;">${esc(foot.selectedPackageName)}</div>
-          <div style="font-size:14px;color:rgba(255,255,255,0.7);margin-top:4px;">${esc(foot.selectedPackagePrice)} / miesi&#261;c</div>
+          <div style="font-size:14px;color:rgba(255,255,255,0.7);margin-top:4px;">${packagePrice ? `${esc(packagePrice)} / miesi&#261;c` : `cena ${PRICE_TO_AGREE}`}</div>
         </div>
       </div>
     </div>
-    <div style="margin-top:34px;padding-top:18px;border-top:1px solid rgba(255,255,255,0.08);font-size:12px;color:rgba(255,255,255,0.4);text-align:center;">Oferta nr ${offerNum} &#183; Przygotowana ${offerDate} &#183; Wa&#380;na do ${validUntil} &#183; Dokument poufny &#8212; nie do rozpowszechniania</div>
+    <div style="margin-top:34px;padding-top:18px;border-top:1px solid rgba(255,255,255,0.08);font-size:12px;color:rgba(255,255,255,0.4);text-align:center;">Oferta nr ${offerNum} &#183; Przygotowana ${offerDate} &#183; ${validUntil ? `Wa&#380;na do ${validUntil} &#183; ` : ''} Dokument poufny &#8212; nie do rozpowszechniania</div>
   </div>
 </footer>`
     return editorWrap(editorMode, 'footer', inner)
@@ -517,15 +528,17 @@ function renderFooter(b: SupportBlocks, offer: SupportOfferData, editorMode: boo
 function renderSection(
     key: SupportBlocks['sections'][0],
     blocks: SupportBlocks,
+    offer: SupportOfferData,
     editorMode: boolean,
+    num: number,
 ): string {
     switch (key) {
-        case 'benefits': return renderBenefits(blocks.benefits, editorMode)
-        case 'packages': return renderPackages(blocks.packages, editorMode)
-        case 'scope':    return renderScope(blocks.scope, editorMode)
-        case 'sla':      return renderSla(blocks.sla, editorMode)
-        case 'process':  return renderProcess(blocks.process, editorMode)
-        case 'pricing':  return renderPricing(blocks.pricing, editorMode)
+        case 'benefits': return renderBenefits(blocks.benefits, editorMode, num)
+        case 'packages': return renderPackages(blocks.packages, offer, editorMode, num)
+        case 'scope':    return renderScope(blocks.scope, editorMode, num)
+        case 'sla':      return renderSla(blocks.sla, editorMode, num)
+        case 'process':  return renderProcess(blocks.process, editorMode, num)
+        case 'pricing':  return renderPricing(blocks.pricing, editorMode, num)
         default:         return ''
     }
 }
@@ -539,14 +552,14 @@ export function buildSupportHtml(
 ): string {
     const editorMode = options?.editorMode ?? false
     const sectionsHtml = blocks.sections
-        .map(k => withPageBreakAfter(
-            renderSection(k, blocks, editorMode),
+        .map((k, i) => withPageBreakAfter(
+            renderSection(k, blocks, offer, editorMode, i + 2),
             blocks.pageBreakAfter.includes(k),
         ))
         .join('\n')
 
     return buildHtmlDocument({
-        title: 'Opieka techniczna IT — Oferta',
+        title: offer.title || 'Opieka techniczna IT — Oferta',
         css: baseCss(editorMode),
         body: `<div class="page" style="padding:28px 18px;min-height:100vh;">
   <div class="doc" style="max-width:840px;margin:0 auto;background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 18px 60px rgba(15,76,117,0.14);">

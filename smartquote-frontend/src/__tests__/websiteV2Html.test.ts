@@ -75,6 +75,7 @@ describe('website v2 document branding', () => {
     it('can force the next section to start on a new page', () => {
         const data = offer()
         const blocks = data.blocks as ReturnType<typeof buildDefaultWebsiteV2Blocks>
+        blocks.portfolio.works[0].name = 'Realna realizacja'
         blocks.pageBreakAfter = ['portfolio']
         blocks.process.title = 'NEXT SECTION'
 
@@ -117,7 +118,7 @@ describe('website v2 independent prices', () => {
         const html = buildWebsiteV2Html(data)
         const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
 
-        expect(text).toContain('Cena: 1200 zł netto')
+        expect(text).toContain('Cena: 1 200 zł netto')
         expect(text).not.toContain('999 999 zł')
         expect(html.match(/do wyceny/g)?.length).toBeGreaterThanOrEqual(1)
     })
@@ -139,9 +140,9 @@ describe('website v2 independent prices', () => {
         const html = buildWebsiteV2Html(data)
         const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
 
-        expect(text).toContain('Cena: 1200 zł netto')
-        expect(text).toContain('2460 zł')
-        expect(text).toContain('2000 zł netto')
+        expect(text).toContain('Cena: 1 200 zł netto')
+        expect(text).toContain('2 460 zł')
+        expect(text).toContain('2 000 zł netto')
         expect(text).toContain('500 zł/rok netto')
     })
 

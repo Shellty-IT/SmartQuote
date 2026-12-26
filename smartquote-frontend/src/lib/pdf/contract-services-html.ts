@@ -7,32 +7,35 @@ import {
     type ContractServicesBlocks,
     type ContractServicesSectionKey,
 } from './contract-services-blocks'
-import { buildHtmlDocument, buildContractPageRule, escapeHtml as esc, safeImageSrc } from './html-shell'
+import { buildHtmlDocument, buildContractPageRule, escapeHtml as esc } from './html-shell'
 import { withPageBreakAfter } from './section-layout'
+import { amountField, blank, blankFieldCss, clauseRef, countForm, REVISION_ROUNDS, vatClause, YEARS } from './contract-text'
+import { renderLogo } from './contract-navy-base'
+import { formatMoney, parseAmount, splitByPercent } from './money'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-
-function blank(value: string, label = ''): string {
-    const inner = value ? esc(value) : (label ? `<span class="ph">${label}</span>` : '<span class="ph">…</span>')
-    return inner
-}
 
 function sectionAttr(
     key: string,
     disabled: boolean,
     active: boolean,
     editorMode: boolean,
+    className = '',
 ): string {
-    if (!editorMode) return ''
-    let cls = ''
-    if (active) cls = ' sq-active'
-    const disabledAttr = disabled ? ' data-sq-disabled="1"' : ''
-    return ` data-sq-section="${key}"${disabledAttr} class="sq-sec${cls}"`
+    const classes = [className, editorMode && active && 'sq-active'].filter(Boolean).join(' ')
+    const classAttr = classes ? ` class="${classes}"` : ''
+    return editorMode
+        ? `${classAttr} data-sq-section="${key}"${disabled ? ' data-sq-disabled="1"' : ''}`
+        : classAttr
+}
+
+function visibleSections(blocks: ContractServicesBlocks, editorMode: boolean): ContractServicesSectionKey[] {
+    return blocks.sections.filter(key => editorMode || blocks[key]?.enabled !== false)
 }
 
 // ── CSS ───────────────────────────────────────────────────────────────────────
 
-function buildCss(editorMode: boolean, zoom: number): string {
+function buildCss(editorMode: boolean, zoom: number, contractNumber: string): string {
     const zoomStyle = editorMode
         ? `html { zoom: ${zoom}; } body { min-height: ${Math.ceil(100 / zoom)}vh; }`
         : ''
@@ -108,13 +111,15 @@ function buildCss(editorMode: boolean, zoom: number): string {
       margin: 20px auto 48px;
       box-shadow: 0 1px 3px rgba(15,23,42,0.08), 0 8px 28px rgba(15,23,42,0.10);
     }
-    ${buildContractPageRule({ margins: '14mm 14mm 22mm' })}
+    ${buildContractPageRule({ margins: '14mm 14mm 22mm', bottomLeft: contractNumber && `Umowa nr ${contractNumber}` })}
+    ${blankFieldCss(editorMode)}
     .pad > div { break-inside: auto; page-break-inside: auto; }
     .sec-h { break-after: avoid; page-break-after: avoid; }
     p { orphans: 3; widows: 3; }
     @media print {
       body { background: #fff; }
       .sheet { margin: 0; max-width: none; box-shadow: none; }
+      .c-footer { display: none; }
       .page-break { page-break-before: always; }
       .avoid-break { page-break-inside: avoid; }
     }
@@ -131,15 +136,6 @@ function buildCss(editorMode: boolean, zoom: number): string {
     .c-logo-box {
       display: flex; align-items: center; gap: 12px;
     }
-    .c-logo-label {
-      border: 1px solid rgba(201,168,76,0.55);
-      color: var(--gd);
-      font-weight: 700;
-      font-size: 10px;
-      letter-spacing: 2px;
-      padding: 6px 10px;
-    }
-    .c-logo-img { display: block; max-width: 120px; max-height: 48px; object-fit: contain; object-position: left center; }
     .c-url { color: var(--gd); font-size: 11px; letter-spacing: 0.3px; }
     .c-meta-right {
       text-align: right;
@@ -210,6 +206,7 @@ function buildCss(editorMode: boolean, zoom: number): string {
 
     /* ── SIGNATURES ── */
     .sig-row {
+      break-before: avoid-page;
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 28px;
@@ -277,7 +274,7 @@ function renderSubject(blocks: ContractServicesBlocks, secNum: number, editorMod
     return `<div${attr}>
     ${sectionHeader(secNum, s.sectionTitle)}
     <ol class="clause">
-      <li>Wykonawca zobowiązuje się do wykonania strony internetowej zgodnie z zakresem określonym w § 3 niniejszej umowy.</li>
+      <li>Wykonawca zobowiązuje się do wykonania strony internetowej zgodnie z zakresem określonym w ${clauseRef(visibleSections(blocks, editorMode), 'scope', 'niniejszej umowie', ' niniejszej umowy')}.</li>
       <li>Strona internetowa zostanie wykonana dla domeny: ${blank(s.domain, 'ADRES DOMENY')}</li>
       <li>Technologia realizacji: ${blank(s.technology, 'np. WordPress / Next.js / inna')}</li>
       <li>Projekt graficzny strony zostanie ${graphicPhrase} przed rozpoczęciem prac.</li>
@@ -353,24 +350,30 @@ function renderPayment(blocks: ContractServicesBlocks, secNum: number, editorMod
     const s = blocks.payment
     const attr = sectionAttr('payment', !s.enabled, activeSection === 'payment', editorMode)
 
-    const rowsHtml = s.rows.map(row => `<tr>
+    const total = parseAmount(s.netAmount)
+    const percents = s.rows.map(row =>
+        row.amount.trim().match(/^(\d+(?:[.,]\d+)?)\s*%(?:\s*[—–-]\s*…\s*zł)?$/)?.[1] ?? '')
+    const shares = total === null ? [] : splitByPercent(total, percents)
+    const rowAmount = (amount: string, i: number) => {
+        if (!percents[i]) return esc(amount) || blank('', 'KWOTA')
+        return `<span class="nowrap">${percents[i]}% — ${shares[i] ? formatMoney(shares[i]) : `${blank('', 'KWOTA')} zł`}</span>`
+    }
+    const rowsHtml = s.rows.map((row, i) => `<tr>
               <td>${esc(row.label)}</td>
-              <td>${esc(row.amount)}</td>
+              <td>${rowAmount(row.amount.trim(), i)}</td>
               <td>${esc(row.condition)}</td>
             </tr>`).join('\n            ')
-
-    const vatLabel = s.vatRate === '0' ? 'zwolniony' : `+ VAT ${esc(s.vatRate)}%`
 
     return `<div${attr}>
     ${sectionHeader(secNum, s.sectionTitle)}
     <ol class="clause">
-      <li>Strony ustalają wynagrodzenie w wysokości: <strong>${blank(s.netAmount, 'KWOTA')} zł netto</strong> ${vatLabel}.</li>
+      <li>Strony ustalają wynagrodzenie w wysokości: <strong>${amountField(s.netAmount)} netto</strong> ${vatClause(s.vatRate)}.</li>
       <li>Wynagrodzenie płatne będzie w następujący sposób:
         <table class="pay-table">
           <thead>
             <tr>
               <th>Płatność</th>
-              <th>Kwota</th>
+              <th>Kwota netto</th>
               <th>Termin / Warunek</th>
             </tr>
           </thead>
@@ -379,7 +382,7 @@ function renderPayment(blocks: ContractServicesBlocks, secNum: number, editorMod
           </tbody>
         </table>
       </li>
-      <li>Płatności dokonywane są przelewem na rachunek bankowy Wykonawcy: ${blank(s.bankAccount, 'NUMER KONTA')}</li>
+      <li>Płatności dokonywane są przelewem na rachunek bankowy Wykonawcy: <span class="nowrap">${blank(s.bankAccount, 'NUMER KONTA')}</span></li>
       <li>Termin płatności każdej faktury wynosi <strong>${esc(s.invoiceDays)}</strong> dni od daty wystawienia.</li>
       <li>W przypadku opóźnienia w płatnościach Wykonawca ma prawo wstrzymać prace do czasu uregulowania zaległości.</li>
       <li>Uruchomienie strony na docelowej domenie nastąpi po zaksięgowaniu pełnego wynagrodzenia.</li>
@@ -394,9 +397,9 @@ function renderRevisions(blocks: ContractServicesBlocks, secNum: number, editorM
     return `<div${attr}>
     ${sectionHeader(secNum, s.sectionTitle)}
     <ol class="clause">
-      <li>W ramach wynagrodzenia Zamawiającemu przysługują <strong>${esc(s.graphicRounds)}</strong> rundy poprawek do projektu graficznego oraz <strong>${esc(s.siteRounds)}</strong> rundy poprawek do gotowej strony.</li>
+      <li>W ramach wynagrodzenia Zamawiającemu przysługują <strong>${esc(s.graphicRounds)}</strong> ${countForm(s.graphicRounds, REVISION_ROUNDS)} poprawek do projektu graficznego oraz <strong>${esc(s.siteRounds)}</strong> ${countForm(s.siteRounds, REVISION_ROUNDS)} poprawek do gotowej strony.</li>
       <li>Przez rundę poprawek rozumie się zestaw uwag zgłoszonych w jednej wiadomości email lub podczas jednego spotkania.</li>
-      <li>Każda dodatkowa runda poprawek poza limitem wyceniana jest w wysokości ${blank(s.hourlyRate, 'KWOTA')} zł netto za godzinę pracy.</li>
+      <li>Każda dodatkowa runda poprawek poza limitem wyceniana jest w wysokości ${amountField(s.hourlyRate)} netto za godzinę pracy.</li>
       <li>Zmiany merytoryczne (dodanie podstron, zmiana funkcjonalności) wymagają aneksu i mogą wpłynąć na termin i wynagrodzenie.</li>
     </ol>
   </div>`
@@ -444,7 +447,7 @@ function renderConfidentiality(blocks: ContractServicesBlocks, secNum: number, e
     ${sectionHeader(secNum, s.sectionTitle)}
     <ol class="clause">
       <li>Strony zobowiązują się do zachowania w tajemnicy wszelkich informacji uzyskanych w związku z realizacją niniejszej umowy.</li>
-      <li>Obowiązek poufności obowiązuje przez czas trwania umowy oraz przez <strong>${esc(s.years)}</strong> lata po jej zakończeniu.</li>
+      <li>Obowiązek poufności obowiązuje przez czas trwania umowy oraz przez <strong>${esc(s.years)}</strong> ${countForm(s.years, YEARS)} po jej zakończeniu.</li>
       <li>Obowiązek poufności nie dotyczy informacji powszechnie dostępnych ani tych, których ujawnienie wymagane jest przez przepisy prawa.</li>
     </ol>
   </div>`
@@ -479,7 +482,7 @@ function renderWarranty(blocks: ContractServicesBlocks, secNum: number, editorMo
           <li>zmian wprowadzonych przez Zamawiającego po odbiorze.</li>
         </ol>
       </li>
-      <li>Zgłoszenia gwarancyjne należy kierować na adres: ${blank(s.contactEmail, 'EMAIL')}</li>
+      <li>Zgłoszenia gwarancyjne należy kierować na adres: ${blank(s.contactEmail || blocks.parties.contractor.email, 'EMAIL')}</li>
       <li>Wykonawca zobowiązuje się do usunięcia usterek w terminie <strong>${esc(s.fixBusinessDays)}</strong> dni roboczych od zgłoszenia.</li>
     </ol>
   </div>`
@@ -520,20 +523,21 @@ function renderGeneral(blocks: ContractServicesBlocks, secNum: number, editorMod
 
 function renderSignatures(blocks: ContractServicesBlocks, editorMode: boolean, activeSection: string | null): string {
     const s = blocks.signatures
-    const attr = sectionAttr('signatures', false, activeSection === 'signatures', editorMode)
+    const { contractor, client } = blocks.parties
+    const attr = sectionAttr('signatures', false, activeSection === 'signatures', editorMode, 'sig-row pdf-keep')
 
     function sigCol(title: string, name: string, date: string): string {
         return `<div class="sig-col">
       <div class="sig-role">${esc(title)}</div>
       <div class="sig-line"></div>
-      <div class="sig-name">${name ? esc(name) : ''}</div>
-      <div class="sig-date">data: ${date ? esc(date) : ''}</div>
+      <div class="sig-name">${esc(name)}</div>
+      <div class="sig-date">Data: ${blank(date, 'DATA')}</div>
     </div>`
     }
 
-    return `<div class="sig-row"${attr}>
-    ${sigCol(s.contractorTitle, s.contractorName, s.contractorDate)}
-    ${sigCol(s.clientTitle, s.clientName, s.clientDate)}
+    return `<div${attr}>
+    ${sigCol(s.contractorTitle, s.contractorName || contractor.representative || contractor.firmName, s.contractorDate)}
+    ${sigCol(s.clientTitle, s.clientName || client.representative || client.firmName, s.clientDate)}
   </div>`
 }
 
@@ -603,25 +607,14 @@ export function buildContractServicesHtml(
     const zoom = options.zoom ?? 1.0
     const activeSection = options.activeSection ?? null
 
-    let secNum = 0
-    const sectionsHtml = blocks.sections
-        .map((key) => {
-            const sectionBlock = blocks[key] as { enabled?: boolean } | undefined
-            const blockEnabled = sectionBlock?.enabled !== false
-            if (!blockEnabled && !editorMode) return ''
-            secNum++
-            return withPageBreakAfter(
-                renderSection(key, blocks, secNum, editorMode, activeSection),
-                blocks.pageBreakAfter.includes(key),
-            )
-        })
+    const sectionsHtml = visibleSections(blocks, editorMode)
+        .map((key, index) => withPageBreakAfter(
+            renderSection(key, blocks, index + 1, editorMode, activeSection),
+            blocks.pageBreakAfter.includes(key),
+        ))
         .join('\n')
 
     const h = blocks.header
-    const logoUrl = safeImageSrc(h.logoDarkUrl || h.logoUrl)
-    const logo = logoUrl
-        ? `<img class="c-logo-img" src="${logoUrl}" alt="Logo firmy" />`
-        : '<div class="c-logo-label">LOGO</div>'
     const contractorName = blocks.parties.contractor.firmName || blocks.parties.contractor.representative
     const contractorEmail = blocks.parties.contractor.email
     const contractorPhone = blocks.parties.contractor.phone
@@ -631,25 +624,23 @@ export function buildContractServicesHtml(
         .map(esc)
         .join(' · ')
 
-    const headerAttr = editorMode
-        ? ` data-sq-section="header" class="c-header${activeSection === 'header' ? ' sq-active' : ''}"`
-        : ' class="c-header"'
+    const headerAttr = sectionAttr('header', false, activeSection === 'header', editorMode, 'c-header')
 
     return buildHtmlDocument({
-        title: esc(h.contractTitle || 'Umowa o wykonanie strony internetowej'),
-        css: buildCss(editorMode, zoom),
+        title: h.contractTitle || 'Umowa o wykonanie strony internetowej',
+        css: buildCss(editorMode, zoom, h.contractNumber),
         body: `${editorMode ? '<div class="sq-edit-hint">Kliknij sekcję aby edytować</div>' : ''}
 
 <div class="sheet">
 
   ${withPageBreakAfter(`<div${headerAttr}>
     <div class="c-logo-box">
-      ${logo}
-      ${h.websiteUrl ? `<span class="c-url">${esc(h.websiteUrl)}</span>` : '<span class="c-url"><span style="color:rgba(201,168,76,0.5)">www.twoja-strona.pl</span></span>'}
+      ${renderLogo(h, contractorName, editorMode)}
+      ${h.websiteUrl ? `<span class="c-url">${esc(h.websiteUrl)}</span>` : ''}
     </div>
     <div class="c-meta-right">
-      <div>Nr umowy: ${h.contractNumber ? esc(h.contractNumber) : '<span style="opacity:0.5">NR / ROK</span>'}</div>
-      <div>Data: ${h.date ? esc(h.date) : '<span style="opacity:0.5">DD.MM.RRRR</span>'}</div>
+      <div>Nr umowy: ${blank(h.contractNumber, 'NR / ROK')}</div>
+      <div>Data: ${blank(h.date, 'DD.MM.RRRR')}</div>
     </div>
   </div>`, blocks.pageBreakAfter.includes('header'))}
 
@@ -657,7 +648,7 @@ export function buildContractServicesHtml(
 
     <div class="c-title-block">
       <h1 class="c-title">${esc(h.contractTitle || 'UMOWA O WYKONANIE STRONY INTERNETOWEJ')}</h1>
-      <p class="c-subtitle">zawarta dnia ${h.date ? esc(h.date) : '…'} ${h.place ? `w ${esc(h.place)}` : ''}</p>
+      <p class="c-subtitle">zawarta dnia ${blank(h.date, 'DD.MM.RRRR')} w ${blank(h.place, 'MIEJSCOWOŚĆ')}</p>
     </div>
 
     ${sectionsHtml}
@@ -666,10 +657,10 @@ export function buildContractServicesHtml(
 
   </div>
 
-  <div class="c-footer">
-    <div class="c-footer-line">${footerParts || '…'}</div>
+  ${footerParts || h.contractNumber ? `<div class="c-footer">
+    ${footerParts ? `<div class="c-footer-line">${footerParts}</div>` : ''}
     ${h.contractNumber ? `<div class="c-footer-num">Nr umowy: ${esc(h.contractNumber)}</div>` : ''}
-  </div>
+  </div>` : ''}
 
 </div>
 

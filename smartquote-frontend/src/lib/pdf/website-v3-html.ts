@@ -2,20 +2,29 @@
 // HTML generator for the "Strona internetowa v3" offer template.
 // Pure function — no side effects, no imports of React/server utilities.
 
-import { buildHtmlDocument, escapeHtml as esc, safeHref, safeImageSrc } from './html-shell'
+import { buildHtmlDocument, escapeHtml as esc, safeImageSrc } from './html-shell'
 import { checkIcon, xIcon } from './icons'
-import { withPageBreakAfter } from './section-layout'
-import { mergeWebsiteV3WithDefaults, type WebsiteV3Blocks, type WebsiteV3SectionKey } from './website-v3-blocks'
+import { sectionNumber, withPageBreakAfter } from './section-layout'
+import { formatDate, resolveValidUntil } from './document-date'
+import { amountText, formatMoney, resolvePriceBreakdown, vatLabel, PRICE_ON_REQUEST } from './money'
+import { externalHref, filledOr, websiteLabel } from './offer-summary'
+import { buildDefaultWebsiteV3Blocks, mergeWebsiteV3WithDefaults, type WebsiteV3Blocks, type WebsiteV3SectionKey } from './website-v3-blocks'
+
+const DEFAULTS = buildDefaultWebsiteV3Blocks()
+const SAMPLE_PROJECT_NAME = DEFAULTS.portfolio.items[0].name
+const SAMPLE_QUOTES = new Set(DEFAULTS.testimonials.items.map(t => t.quote))
 
 // ── Offer data interface ──────────────────────────────────────────────────────
 
 export interface WebsiteV3OfferData {
     number: string
     title: string
+    totalNet?: number
     totalGross: number
     currency: string
     paymentDays: number
     createdAt: string
+    validUntil?: string | null
     client: { name: string; company: string | null }
     user: {
         name: string | null
@@ -35,22 +44,13 @@ export interface WebsiteV3OfferData {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-function formatDate(iso: string): string {
-    try {
-        return new Date(iso).toLocaleDateString('pl-PL', { day: '2-digit', month: '2-digit', year: 'numeric' })
-    } catch { return iso }
-}
-
-function addDays(iso: string, days: number): string {
-    try {
-        const d = new Date(iso)
-        d.setDate(d.getDate() + days)
-        return d.toLocaleDateString('pl-PL', { day: '2-digit', month: '2-digit', year: 'numeric' })
-    } catch { return iso }
-}
-
 function ph(text: string): string {
-    return `<span style="color:inherit;font-weight:600;white-space:nowrap;">${esc(text)}</span>`
+    return `<span style="font-weight:600;white-space:nowrap;">${esc(text)}</span>`
+}
+
+function companyMark(name: string | null | undefined, size: number): string {
+    if (!name) return ''
+    return `<div style="display:flex;align-items:center;justify-content:center;width:${size}px;height:${size}px;border:1.5px solid rgba(255,255,255,0.3);border-radius:12px;font-weight:800;font-size:13px;letter-spacing:0.05em;background:rgba(255,255,255,0.06);">${esc(name.slice(0, 3).toUpperCase())}</div>`
 }
 
 function secNum(n: string): string {
@@ -83,28 +83,39 @@ body{font-family:'Outfit',system-ui,sans-serif;color:#0F172A;background:#fff;-we
   --bg:#FFFFFF;--bg-alt:#F8FAFC;--text:#0F172A;--muted:#64748B;
 }
 a{color:inherit;text-decoration:none;}
+.pkg-badge{white-space:nowrap;}
 .gradient-text{background:var(--grad);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;}
 ${zoom !== 1 ? `body{zoom:${zoom};}` : ''}
 @media (max-width:768px){
-  .grid-2,.grid-3,.pkg-grid,.stepper,.port-card{grid-template-columns:1fr !important;flex-direction:column !important;}
+  .grid-2,.grid-3,.pkg-grid,.stepper,.port-card,.about-layout{grid-template-columns:1fr !important;flex-direction:column !important;}
+  .pay-steps{flex-direction:column !important;align-items:center !important;gap:20px !important;}
+  .pay-line{display:none !important;}
   .stepper-line{display:none !important;}
   .port-thumb{height:160px !important;}
   .cover-h1{font-size:44px !important;}
   .sec-num{font-size:72px !important;}
 }
 @media print{
-  .no-print{display:none !important;}
   *{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important;}
-  section{max-width:100% !important;overflow:visible !important;padding-top:52px !important;padding-bottom:52px !important;}
+  section{max-width:100% !important;overflow:visible !important;padding:44px !important;}
   section > div{max-width:100% !important;}
-  .grid-2,.grid-3,.pkg-grid{grid-template-columns:minmax(0,1fr) !important;}
-  .port-card{grid-template-columns:minmax(0,1fr) !important;}
-  .stepper{flex-wrap:wrap !important;justify-content:center !important;}
-  .stepper > *{flex:0 1 30% !important;min-width:150px !important;}
+  .grid-2{gap:20px !important;}
+  .grid-3,.pkg-grid{gap:16px !important;}
+  .pkg-card{padding:24px 18px !important;transform:none !important;}
+  .pkg-price{font-size:26px !important;}
+  .port-card{grid-template-columns:200px minmax(0,1fr) !important;}
+  .port-thumb{min-height:150px !important;}
+  .stepper{gap:8px !important;}
+  .step-label{font-size:13px !important;}
+  .step-text{font-size:11.5px !important;}
   table{width:100% !important;table-layout:fixed !important;}
   td,th{overflow-wrap:anywhere !important;}
   /* Cap large headings so stress-length text does not consume a full page */
   section h2{font-size:26px !important;line-height:1.35 !important;margin-bottom:22px !important;}
+  .price-total{break-before:avoid-page;}
+  .v3-cta{padding:0 !important;}
+  .v3-cta-body{box-sizing:border-box;min-height:100vh;padding:56px 44px;display:flex;flex-direction:column;align-items:center;justify-content:center;}
+  .v3-cta-contact{align-self:stretch;}
   .v3-cover{padding:0 !important;min-height:1122px !important;max-height:1122px !important;overflow:hidden !important;}
   .v3-cover-inner{padding:28px 42px 34px !important;}
   .v3-cover-hero{padding-top:44px !important;}
@@ -130,12 +141,10 @@ function renderCover(data: WebsiteV3OfferData, blocks: WebsiteV3Blocks, editorMo
     const logo = safeImageSrc(ci?.logoDark || ci?.logoLight || ci?.logo)
     const logoHtml = logo
         ? `<img src="${logo}" alt="logo" style="max-width:72px;max-height:52px;object-fit:contain;" />`
-        : `<div style="display:flex;align-items:center;justify-content:center;width:48px;height:48px;border:1.5px solid rgba(255,255,255,0.25);border-radius:12px;font-weight:800;font-size:13px;letter-spacing:0.05em;background:rgba(255,255,255,0.06);">${ci?.name ? esc(ci.name.slice(0, 3).toUpperCase()) : 'LOGO'}</div>`
+        : companyMark(ci?.name, 48)
     const website = ci?.website ?? ''
-    const websiteHref = safeHref(website)
-    const websiteDisplay = website.replace(/^https?:\/\//, '')
     const offerDate = formatDate(data.createdAt)
-    const validUntil = addDays(data.createdAt, c.validityDays)
+    const validUntil = formatDate(resolveValidUntil(data, c.validityDays))
 
     const pills = c.promisePills.map((p) =>
         `<div style="display:flex;align-items:center;gap:9px;padding:11px 22px;border-radius:999px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.16);font-size:14px;font-weight:500;"><span style="color:var(--cyan);">✦</span> ${esc(p)}</div>`
@@ -149,7 +158,7 @@ function renderCover(data: WebsiteV3OfferData, blocks: WebsiteV3Blocks, editorMo
     <nav style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;">
       <div style="display:flex;align-items:center;gap:14px;">
         ${logoHtml}
-        ${websiteHref ? `<a href="${websiteHref}" style="font-size:15px;font-weight:600;color:rgba(255,255,255,0.85);border-bottom:1px solid rgba(255,255,255,0.25);padding-bottom:1px;">${esc(websiteDisplay)}</a>` : `<span style="font-size:15px;font-weight:600;color:rgba(255,255,255,0.7);">${esc(ci?.name ?? '')}</span>`}
+        ${website ? `<a href="${externalHref(website)}" style="font-size:15px;font-weight:600;color:rgba(255,255,255,0.85);border-bottom:1px solid rgba(255,255,255,0.25);padding-bottom:1px;">${esc(websiteLabel(website))}</a>` : `<span style="font-size:15px;font-weight:600;color:rgba(255,255,255,0.7);">${esc(ci?.name ?? '')}</span>`}
       </div>
       <div style="display:flex;align-items:center;gap:10px;padding:9px 18px;border-radius:999px;background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.18);font-size:13px;font-weight:500;letter-spacing:0.02em;">
         <span style="opacity:0.7;">Oferta nr</span><span style="font-weight:700;">${ph(data.number)}</span>
@@ -175,17 +184,17 @@ function renderCover(data: WebsiteV3OfferData, blocks: WebsiteV3Blocks, editorMo
           <span style="width:12px;height:12px;border-radius:50%;background:#28c840;"></span>
         </div>
         <div style="flex:1;display:flex;align-items:center;gap:8px;padding:7px 14px;border-radius:7px;background:rgba(0,0,0,0.25);font-size:12px;color:rgba(255,255,255,0.55);">
-          <span style="color:var(--cyan);">🔒</span> ${website ? esc(websiteDisplay) : 'www.twoja-nowa-strona.pl'}
+          <span style="color:var(--cyan);">🔒</span> www.twoja-nowa-strona.pl
         </div>
       </div>
       <div class="v3-cover-browser-body" style="height:280px;background:linear-gradient(135deg,#1e1b4b 0%,#0F172A 45%,#0c4a6e 100%);position:relative;overflow:hidden;">
         <div style="position:absolute;inset:0;background:radial-gradient(40% 60% at 25% 20%,rgba(124,58,237,0.6),transparent 60%),radial-gradient(45% 55% at 80% 85%,rgba(6,182,212,0.55),transparent 60%);"></div>
-        <div style="position:absolute;top:36px;left:40px;right:40px;">
+        <div style="position:absolute;top:24px;left:40px;right:40px;">
           <div style="width:42%;height:18px;border-radius:6px;background:rgba(255,255,255,0.85);"></div>
           <div style="width:64%;height:18px;border-radius:6px;background:rgba(255,255,255,0.55);margin-top:12px;"></div>
-          <div style="width:120px;height:38px;border-radius:8px;background:var(--grad);margin-top:24px;"></div>
+          <div style="width:120px;height:38px;border-radius:8px;background:var(--grad);margin-top:16px;"></div>
         </div>
-        <div style="position:absolute;bottom:34px;left:40px;right:40px;display:flex;gap:16px;">
+        <div style="position:absolute;bottom:24px;left:40px;right:40px;display:flex;gap:16px;">
           <div style="flex:1;height:64px;border-radius:12px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.14);"></div>
           <div style="flex:1;height:64px;border-radius:12px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.14);"></div>
           <div style="flex:1;height:64px;border-radius:12px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.14);"></div>
@@ -213,7 +222,7 @@ function renderNeeds(blocks: WebsiteV3Blocks, editorMode: boolean, num: number):
     ).join('')
     const inner = `
 <section style="position:relative;padding:96px 48px;background:#fff;overflow:hidden;">
-  ${secNum(String(num).padStart(2, '0'))}
+  ${secNum(sectionNumber(num))}
   <div style="max-width:1040px;margin:0 auto;position:relative;z-index:1;">
     <div class="sec-eyebrow" style="font-size:13px;font-weight:600;letter-spacing:0.18em;text-transform:uppercase;color:var(--violet);">Wstęp</div>
     <h2 style="margin:12px 0 36px;font-size:40px;font-weight:700;letter-spacing:-0.02em;">${esc(b.title)}</h2>
@@ -235,7 +244,7 @@ function renderNeeds(blocks: WebsiteV3Blocks, editorMode: boolean, num: number):
     return editorWrap('needs', inner, 'Rozumienie potrzeb', editorMode)
 }
 
-function renderPackages(blocks: WebsiteV3Blocks, editorMode: boolean, num: number): string {
+function renderPackages(data: WebsiteV3OfferData, blocks: WebsiteV3Blocks, editorMode: boolean, num: number): string {
     const b = blocks.packages
     const cards = b.packages.map((pkg) => {
         const features = pkg.features.map((f) =>
@@ -243,12 +252,14 @@ function renderPackages(blocks: WebsiteV3Blocks, editorMode: boolean, num: numbe
                 ? `<div style="display:flex;gap:10px;align-items:center;">${checkIcon(pkg.highlighted ? '#22d3ee' : '#16a34a')} ${esc(f.label)}</div>`
                 : `<div style="display:flex;gap:10px;align-items:center;color:${pkg.highlighted ? 'rgba(255,255,255,0.4)' : '#94A3B8'};">${xIcon(pkg.highlighted ? 'rgba(255,255,255,0.4)' : '#94A3B8')} ${esc(f.label)}</div>`
         ).join('')
+        const price = amountText(pkg.price, data.currency)
+        const netLabel = /\d/.test(price) ? 'netto' : ''
         if (pkg.highlighted) {
             return `
-<div style="display:flex;flex-direction:column;padding:34px 28px;border-radius:16px;background:#0F172A;color:#fff;position:relative;box-shadow:0 0 40px rgba(124,58,237,0.4);transform:translateY(-12px);">
-  <div style="position:absolute;top:-14px;left:50%;transform:translateX(-50%);padding:7px 18px;border-radius:999px;background:var(--violet);font-size:11.5px;font-weight:700;letter-spacing:0.1em;white-space:nowrap;box-shadow:0 6px 18px rgba(124,58,237,0.5);">★ NAJPOPULARNIEJSZY</div>
+<div class="pkg-card" style="display:flex;flex-direction:column;padding:34px 28px;border-radius:16px;background:#0F172A;color:#fff;position:relative;box-shadow:0 0 40px rgba(124,58,237,0.4);transform:translateY(-12px);">
+  <div class="pkg-badge" style="position:absolute;top:-14px;left:50%;transform:translateX(-50%);padding:7px 18px;border-radius:999px;background:var(--violet);font-size:11.5px;font-weight:700;letter-spacing:0.1em;box-shadow:0 6px 18px rgba(124,58,237,0.5);">★ NAJPOPULARNIEJSZY</div>
   <div style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:var(--cyan);margin-top:6px;">${esc(pkg.name)}</div>
-  <div style="margin:14px 0 4px;font-size:42px;font-weight:800;letter-spacing:-0.02em;color:var(--cyan);">${ph(pkg.price)}</div>
+  <div class="pkg-price" style="margin:14px 0 4px;font-size:36px;font-weight:800;letter-spacing:-0.02em;color:var(--cyan);">${esc(price)} <span style="font-size:16px;font-weight:600;color:rgba(255,255,255,0.6);">${netLabel}</span></div>
   <div style="font-size:14px;color:rgba(255,255,255,0.6);">${esc(pkg.tagline)}</div>
   <div style="height:1px;background:rgba(255,255,255,0.12);margin:24px 0;"></div>
   <div style="display:flex;flex-direction:column;gap:13px;flex:1;font-size:14.5px;line-height:1.4;">${features}</div>
@@ -256,9 +267,9 @@ function renderPackages(blocks: WebsiteV3Blocks, editorMode: boolean, num: numbe
 </div>`
         }
         return `
-<div style="display:flex;flex-direction:column;padding:34px 28px;border-radius:16px;background:#fff;border:1px solid #E2E8F0;box-shadow:0 4px 18px rgba(15,23,42,0.05);">
+<div class="pkg-card" style="display:flex;flex-direction:column;padding:34px 28px;border-radius:16px;background:#fff;border:1px solid #E2E8F0;box-shadow:0 4px 18px rgba(15,23,42,0.05);">
   <div style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:var(--muted);">${esc(pkg.name)}</div>
-  <div style="margin:14px 0 4px;font-size:42px;font-weight:800;color:var(--violet);letter-spacing:-0.02em;">${ph(pkg.price)} <span style="font-size:18px;font-weight:600;color:var(--muted);">zł netto</span></div>
+  <div class="pkg-price" style="margin:14px 0 4px;font-size:36px;font-weight:800;color:var(--violet);letter-spacing:-0.02em;">${esc(price)} <span style="font-size:16px;font-weight:600;color:var(--muted);">${netLabel}</span></div>
   <div style="font-size:14px;color:var(--muted);">${esc(pkg.tagline)}</div>
   <div style="height:1px;background:#E2E8F0;margin:24px 0;"></div>
   <div style="display:flex;flex-direction:column;gap:13px;flex:1;font-size:14.5px;line-height:1.4;">${features}</div>
@@ -267,7 +278,7 @@ function renderPackages(blocks: WebsiteV3Blocks, editorMode: boolean, num: numbe
     }).join('')
     const inner = `
 <section style="position:relative;padding:96px 48px;background:var(--bg-alt);overflow:hidden;">
-  ${secNum(String(num).padStart(2, '0'))}
+  ${secNum(sectionNumber(num))}
   <div style="max-width:1160px;margin:0 auto;position:relative;z-index:1;">
     <div style="text-align:center;margin-bottom:48px;">
       <div class="sec-eyebrow" style="font-size:13px;font-weight:600;letter-spacing:0.18em;text-transform:uppercase;color:var(--violet);">${esc(b.subtitle)}</div>
@@ -284,13 +295,13 @@ function renderProcess(blocks: WebsiteV3Blocks, editorMode: boolean, num: number
     const steps = b.steps.map((s, i) => `
 <div style="flex:1;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px;">
   <div style="width:54px;height:54px;border-radius:50%;background:var(--grad);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:18px;box-shadow:0 8px 20px rgba(124,58,237,0.3);">${i + 1}</div>
-  <div style="font-weight:700;font-size:16px;">${esc(s.label)}</div>
+  <div class="step-label" style="font-weight:700;font-size:16px;">${esc(s.label)}</div>
   <div style="font-size:12.5px;font-weight:600;color:var(--violet);">${esc(s.duration)}</div>
-  <div style="font-size:13px;color:var(--muted);line-height:1.5;max-width:160px;">${esc(s.description)}</div>
+  <div class="step-text" style="font-size:13px;color:var(--muted);line-height:1.5;max-width:160px;">${esc(s.description)}</div>
 </div>`).join('')
     const inner = `
 <section style="position:relative;padding:96px 48px;background:var(--bg-alt);overflow:hidden;">
-  <div style="position:absolute;top:36px;left:40px;font-size:200px;font-weight:800;line-height:1;color:var(--violet);opacity:0.05;pointer-events:none;">${String(num).padStart(2, '0')}</div>
+  <div style="position:absolute;top:36px;left:40px;font-size:200px;font-weight:800;line-height:1;color:var(--violet);opacity:0.05;pointer-events:none;">${sectionNumber(num)}</div>
   <div style="max-width:1160px;margin:0 auto;position:relative;z-index:1;">
     <div class="pdf-keep">
     <div style="text-align:center;margin-bottom:56px;">
@@ -337,7 +348,7 @@ function renderScope(blocks: WebsiteV3Blocks, editorMode: boolean, num: number):
 
     const inner = `
 <section style="position:relative;padding:96px 48px;background:#fff;overflow:hidden;">
-  ${secNum(String(num).padStart(2, '0'))}
+  ${secNum(sectionNumber(num))}
   <div style="max-width:1100px;margin:0 auto;position:relative;z-index:1;">
     <div class="sec-eyebrow" style="font-size:13px;font-weight:600;letter-spacing:0.18em;text-transform:uppercase;color:var(--violet);">Co dokładnie dostajesz</div>
     <h2 style="margin:12px 0 44px;font-size:40px;font-weight:700;letter-spacing:-0.02em;">${esc(b.title)}</h2>
@@ -363,15 +374,15 @@ function renderTimeline(blocks: WebsiteV3Blocks, editorMode: boolean, num: numbe
         return `<tr><td style="padding:14px 18px;font-weight:600;border-bottom:1px solid #F1F5F9;">${esc(r.label)}</td>${cells}</tr>`
     }).join('')
     const dateNote = b.estimatedCompletion
-        ? `<p style="margin:28px 0 0;font-size:18px;font-weight:600;">📅 Szacowany termin uruchomienia: ${ph(b.estimatedCompletion)}</p>`
+        ? `<p style="margin:28px 0 0;font-size:18px;font-weight:600;">📅 Szacowany termin uruchomienia: ${esc(b.estimatedCompletion)}</p>`
         : ''
     const inner = `
 <section style="position:relative;padding:96px 48px;background:var(--bg-alt);overflow:hidden;">
-  ${secNum(String(num).padStart(2, '0'))}
+  ${secNum(sectionNumber(num))}
   <div style="max-width:1060px;margin:0 auto;position:relative;z-index:1;">
     <div class="sec-eyebrow" style="font-size:13px;font-weight:600;letter-spacing:0.18em;text-transform:uppercase;color:var(--violet);">Oś czasu</div>
     <h2 style="margin:12px 0 40px;font-size:40px;font-weight:700;letter-spacing:-0.02em;">${esc(b.title)}</h2>
-    <div style="background:#fff;border-radius:16px;border:1px solid #E2E8F0;overflow:hidden;box-shadow:0 4px 18px rgba(15,23,42,0.05);">
+    <div class="pdf-keep" style="background:#fff;border-radius:16px;border:1px solid #E2E8F0;overflow:hidden;box-shadow:0 4px 18px rgba(15,23,42,0.05);">
       <table style="width:100%;border-collapse:collapse;font-size:14px;">
         <thead><tr style="background:var(--bg-alt);">
           <th style="text-align:left;padding:14px 18px;font-weight:700;color:var(--text);border-bottom:1px solid #E2E8F0;">Etap</th>
@@ -390,31 +401,30 @@ function renderPricing(data: WebsiteV3OfferData, blocks: WebsiteV3Blocks, editor
     const b = blocks.pricing
     const mainItems = b.items.filter((i) => !i.isExtra).map((i) => `
 <tr>
-  <td style="padding:15px 20px;font-weight:600;border-bottom:1px solid #F1F5F9;">${ph(i.label)}</td>
-  <td style="padding:15px 20px;color:var(--muted);border-bottom:1px solid #F1F5F9;">${ph(i.details)}</td>
-  <td style="padding:15px 20px;text-align:right;font-weight:600;border-bottom:1px solid #F1F5F9;white-space:nowrap;">${ph(i.price)} zł</td>
+  <td style="padding:15px 20px;font-weight:600;border-bottom:1px solid #F1F5F9;">${esc(i.label)}</td>
+  <td style="padding:15px 20px;color:var(--muted);border-bottom:1px solid #F1F5F9;">${esc(i.details)}</td>
+  <td style="padding:15px 20px;text-align:right;font-weight:600;border-bottom:1px solid #F1F5F9;white-space:nowrap;">${esc(amountText(i.price, data.currency))}</td>
 </tr>`).join('')
     const extraItems = b.items.filter((i) => i.isExtra).map((i) => `
 <tr>
   <td style="padding:15px 20px;border-bottom:1px solid #F1F5F9;">${esc(i.label)}</td>
   <td style="padding:15px 20px;color:var(--muted);border-bottom:1px solid #F1F5F9;">${esc(i.details)}</td>
-  <td style="padding:15px 20px;text-align:right;border-bottom:1px solid #F1F5F9;white-space:nowrap;">${ph(i.price)} zł</td>
+  <td style="padding:15px 20px;text-align:right;border-bottom:1px solid #F1F5F9;white-space:nowrap;">${esc(amountText(i.price, data.currency))}</td>
 </tr>`).join('')
 
-    const gross = b.priceOverride ?? data.totalGross
-    const net = Math.round(gross / 1.23)
-    const vat = gross - net
+    const price = resolvePriceBreakdown({ ...data, priceOverride: b.priceOverride, priceType: 'gross' })
+    const total = (amount: number) => formatMoney(amount, data.currency)
 
     const paymentSteps = b.paymentSteps.map((s) => `
 <div class="pdf-keep" style="flex:1;display:flex;flex-direction:column;align-items:center;text-align:center;position:relative;">
   <div style="width:44px;height:44px;border-radius:50%;background:var(--grad);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:15px;z-index:1;">${s.percent}%</div>
   <div style="font-weight:600;margin-top:12px;">${esc(s.label)}</div>
   <div style="font-size:13px;color:var(--muted);">${esc(s.description)}</div>
-</div>`).join('<div style="flex:0 0 80px;height:3px;background:var(--grad);margin-top:21px;border-radius:3px;"></div>')
+</div>`).join('<div class="pay-line" style="flex:0 0 80px;height:3px;background:var(--grad);margin-top:21px;border-radius:3px;"></div>')
 
     const inner = `
 <section style="position:relative;padding:96px 48px;background:#fff;overflow:hidden;">
-  ${secNum(String(num).padStart(2, '0'))}
+  ${secNum(sectionNumber(num))}
   <div style="max-width:1040px;margin:0 auto;position:relative;z-index:1;">
     <div class="sec-eyebrow" style="font-size:13px;font-weight:600;letter-spacing:0.18em;text-transform:uppercase;color:var(--violet);">Inwestycja</div>
     <h2 style="margin:12px 0 40px;font-size:40px;font-weight:700;letter-spacing:-0.02em;">${esc(b.title)}</h2>
@@ -427,30 +437,28 @@ function renderPricing(data: WebsiteV3OfferData, blocks: WebsiteV3Blocks, editor
         </tr></thead>
         <tbody>
           ${mainItems}
-          <tr style="background:var(--bg-alt);">
+          ${extraItems ? `<tr style="background:var(--bg-alt);">
             <td colspan="3" style="padding:12px 20px;font-size:12.5px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:var(--muted);">Opcje dodatkowe</td>
           </tr>
-          ${extraItems}
-        </tbody>
-        <tfoot>
-          <tr style="background:var(--bg-alt);">
+          ${extraItems}` : ''}
+          ${price ? `<tr style="background:var(--bg-alt);">
             <td colspan="2" style="padding:13px 20px;text-align:right;font-weight:600;color:var(--muted);">Netto</td>
-            <td style="padding:13px 20px;text-align:right;font-weight:700;white-space:nowrap;">${ph(net.toLocaleString('pl-PL'))} zł</td>
+            <td style="padding:13px 20px;text-align:right;font-weight:700;white-space:nowrap;">${total(price.net)}</td>
           </tr>
-          <tr style="background:var(--bg-alt);">
-            <td colspan="2" style="padding:13px 20px;text-align:right;font-weight:600;color:var(--muted);">VAT 23%</td>
-            <td style="padding:13px 20px;text-align:right;font-weight:700;white-space:nowrap;">${ph(vat.toLocaleString('pl-PL'))} zł</td>
-          </tr>
-          <tr style="background:#0F172A;color:#fff;">
+          <tr class="price-total" style="background:var(--bg-alt);">
+            <td colspan="2" style="padding:13px 20px;text-align:right;font-weight:600;color:var(--muted);">${vatLabel(price.vatRate)}</td>
+            <td style="padding:13px 20px;text-align:right;font-weight:700;white-space:nowrap;">${total(price.vat)}</td>
+          </tr>` : ''}
+          <tr class="price-total" style="background:#0F172A;color:#fff;">
             <td colspan="2" style="padding:20px;text-align:right;font-weight:700;font-size:18px;">Brutto do zapłaty</td>
-            <td style="padding:20px;text-align:right;font-weight:800;font-size:26px;white-space:nowrap;color:var(--cyan);">${ph(gross.toLocaleString('pl-PL'))} zł</td>
+            <td style="padding:20px;text-align:right;font-weight:800;font-size:26px;white-space:nowrap;color:var(--cyan);">${price ? total(price.gross) : PRICE_ON_REQUEST}</td>
           </tr>
-        </tfoot>
+        </tbody>
       </table>
     </div>
-    <div style="margin-top:40px;padding:30px;border-radius:16px;background:var(--bg-alt);border:1px solid #E2E8F0;">
+    <div class="pdf-keep" style="margin-top:40px;padding:30px;border-radius:16px;background:var(--bg-alt);border:1px solid #E2E8F0;">
       <div style="font-size:15px;font-weight:700;margin-bottom:24px;">Harmonogram płatności</div>
-      <div style="display:flex;align-items:flex-start;gap:0;">${paymentSteps}</div>
+      <div class="pay-steps" style="display:flex;align-items:flex-start;gap:0;">${paymentSteps}</div>
     </div>
   </div>
 </section>`
@@ -464,7 +472,11 @@ function renderPortfolio(blocks: WebsiteV3Blocks, editorMode: boolean, num: numb
         cyan: 'linear-gradient(135deg,#06B6D4,#0ea5e9)',
         dark: 'linear-gradient(135deg,#0F172A,#334155)',
     }
-    const cards = b.items.map((item) => {
+    const projects = b.items.filter(item => editorMode || filledOr(item.name, SAMPLE_PROJECT_NAME))
+    const portfolioHref = externalHref(b.portfolioUrl)
+    if (!projects.length && !portfolioHref) return ''
+
+    const cards = projects.map((item) => {
         const grad = THUMB_GRADIENTS[item.thumbColor] ?? THUMB_GRADIENTS.violet
         return `
 <div class="port-card" style="display:grid;grid-template-columns:300px 1fr;gap:0;border-radius:16px;overflow:hidden;background:#fff;border:1px solid #E2E8F0;box-shadow:0 4px 18px rgba(15,23,42,0.05);">
@@ -475,20 +487,19 @@ function renderPortfolio(blocks: WebsiteV3Blocks, editorMode: boolean, num: numb
     <div style="position:absolute;bottom:24px;left:24px;width:90px;height:30px;border-radius:6px;background:rgba(255,255,255,0.9);"></div>
   </div>
   <div style="padding:28px 32px;">
-    <h3 style="margin:0 0 4px;font-size:21px;font-weight:700;">${ph(item.name)}</h3>
-    <div style="font-size:13px;font-weight:600;color:var(--cyan);letter-spacing:0.04em;text-transform:uppercase;margin-bottom:14px;">${ph(item.industry)}</div>
-    <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:var(--muted);">${ph(item.description)}</p>
-    <span style="display:inline-block;padding:6px 14px;border-radius:999px;background:rgba(124,58,237,0.1);color:var(--violet);font-size:12.5px;font-weight:700;">${ph(item.tech)}</span>
+    <h3 style="margin:0 0 4px;font-size:21px;font-weight:700;">${esc(item.name)}</h3>
+    <div style="font-size:13px;font-weight:600;color:var(--cyan);letter-spacing:0.04em;text-transform:uppercase;margin-bottom:14px;">${esc(item.industry)}</div>
+    <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:var(--muted);">${esc(item.description)}</p>
+    <span style="display:inline-block;padding:6px 14px;border-radius:999px;background:rgba(124,58,237,0.1);color:var(--violet);font-size:12.5px;font-weight:700;">${esc(item.tech)}</span>
   </div>
 </div>`
     }).join('')
-    const portfolioHref = safeHref(b.portfolioUrl)
     const portfolioLink = portfolioHref
         ? `<div style="text-align:center;margin-top:36px;"><a href="${portfolioHref}" style="display:inline-block;padding:13px 30px;border-radius:8px;border:1.5px solid var(--violet);color:var(--violet);font-weight:700;font-size:15px;">Zobacz pełne portfolio</a></div>`
         : ''
     const inner = `
 <section style="position:relative;padding:96px 48px;background:var(--bg-alt);overflow:hidden;">
-  ${secNum(String(num).padStart(2, '0'))}
+  ${secNum(sectionNumber(num))}
   <div style="max-width:1060px;margin:0 auto;position:relative;z-index:1;">
     <div class="sec-eyebrow" style="font-size:13px;font-weight:600;letter-spacing:0.18em;text-transform:uppercase;color:var(--violet);">Realizacje</div>
     <h2 style="margin:12px 0 40px;font-size:40px;font-weight:700;letter-spacing:-0.02em;">${esc(b.title)}</h2>
@@ -501,18 +512,21 @@ function renderPortfolio(blocks: WebsiteV3Blocks, editorMode: boolean, num: numb
 
 function renderTestimonials(blocks: WebsiteV3Blocks, editorMode: boolean, num: number): string {
     const b = blocks.testimonials
-    const cards = b.items.map((t) => `
+    const testimonials = b.items.filter(t => editorMode || !SAMPLE_QUOTES.has(t.quote))
+    if (!testimonials.length) return ''
+
+    const cards = testimonials.map((t) => `
 <div style="position:relative;padding:36px 32px 32px;border-radius:16px;background:rgba(124,58,237,0.04);border:1px solid rgba(124,58,237,0.12);">
   <div style="font-size:64px;font-weight:800;line-height:0.6;color:var(--violet);opacity:0.5;font-family:Georgia,serif;">&ldquo;</div>
-  <p style="margin:8px 0 24px;font-size:17px;line-height:1.6;">${ph(t.quote)}</p>
+  <p style="margin:8px 0 24px;font-size:17px;line-height:1.6;">${esc(t.quote)}</p>
   <div style="display:flex;align-items:center;gap:14px;">
-    <div style="width:46px;height:46px;border-radius:50%;background:var(--grad);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:15px;">${ph(t.initials)}</div>
-    <div><div style="font-weight:700;font-size:15px;">${ph(t.name)}</div><div style="font-size:13px;color:var(--muted);">${ph(t.position)}</div></div>
+    <div style="width:46px;height:46px;border-radius:50%;background:var(--grad);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:15px;">${esc(t.initials)}</div>
+    <div><div style="font-weight:700;font-size:15px;">${esc(t.name)}</div><div style="font-size:13px;color:var(--muted);">${esc(t.position)}</div></div>
   </div>
 </div>`).join('')
     const inner = `
 <section style="position:relative;padding:96px 48px;background:#fff;overflow:hidden;">
-  ${secNum(String(num).padStart(2, '0'))}
+  ${secNum(sectionNumber(num))}
   <div style="max-width:1000px;margin:0 auto;position:relative;z-index:1;">
     <div class="sec-eyebrow" style="font-size:13px;font-weight:600;letter-spacing:0.18em;text-transform:uppercase;color:var(--violet);">Opinie klientów</div>
     <div class="pdf-keep">
@@ -526,24 +540,27 @@ function renderTestimonials(blocks: WebsiteV3Blocks, editorMode: boolean, num: n
 
 function renderAbout(blocks: WebsiteV3Blocks, editorMode: boolean, num: number): string {
     const b = blocks.about
+    const bio1 = editorMode ? b.bio1 : filledOr(b.bio1, DEFAULTS.about.bio1)
+    const bio2 = editorMode ? b.bio2 : filledOr(b.bio2, DEFAULTS.about.bio2)
+    const hasBio = Boolean(bio1 || bio2)
     const stats = b.stats.map((s) => `
 <div style="padding:22px 26px;border-radius:14px;background:#fff;border:1px solid #E2E8F0;">
-  <div style="font-size:40px;font-weight:800;color:var(--violet);line-height:1;">${ph(s.value)}+</div>
+  <div style="font-size:40px;font-weight:800;color:var(--violet);line-height:1;">${esc(/^\d+$/.test(s.value) ? `${s.value}+` : s.value)}</div>
   <div style="font-size:13px;color:var(--muted);margin-top:4px;">${esc(s.label)}</div>
 </div>`).join('')
     const inner = `
 <section style="position:relative;padding:96px 48px;background:var(--bg-alt);overflow:hidden;">
-  ${secNum(String(num).padStart(2, '0'))}
+  ${secNum(sectionNumber(num))}
   <div style="max-width:1040px;margin:0 auto;position:relative;z-index:1;">
     <div class="sec-eyebrow" style="font-size:13px;font-weight:600;letter-spacing:0.18em;text-transform:uppercase;color:var(--violet);">Kto to zrobi</div>
     <div class="pdf-keep">
     <h2 style="margin:12px 0 40px;font-size:40px;font-weight:700;letter-spacing:-0.02em;">${esc(b.title)}</h2>
-    <div class="about-layout" style="display:grid;grid-template-columns:1.4fr 1fr;gap:44px;align-items:center;">
-      <div>
-        <p style="margin:0 0 18px;font-size:17px;line-height:1.65;">${ph(b.bio1)}</p>
-        <p style="margin:0 0 26px;font-size:16px;line-height:1.65;color:var(--muted);">${ph(b.bio2)}</p>
-      </div>
-      <div style="display:flex;flex-direction:column;gap:8px;">${stats}</div>
+    <div class="about-layout" style="display:grid;grid-template-columns:${hasBio ? '1.4fr 1fr' : '1fr'};gap:44px;align-items:center;">
+      ${hasBio ? `<div>
+        ${bio1 ? `<p style="margin:0 0 18px;font-size:17px;line-height:1.65;">${esc(bio1)}</p>` : ''}
+        ${bio2 ? `<p style="margin:0 0 26px;font-size:16px;line-height:1.65;color:var(--muted);">${esc(bio2)}</p>` : ''}
+      </div>` : ''}
+      <div style="display:flex;flex-direction:${hasBio ? 'column' : 'row'};flex-wrap:wrap;gap:8px;">${stats}</div>
     </div>
     </div>
   </div>
@@ -557,7 +574,7 @@ function renderStack(blocks: WebsiteV3Blocks, editorMode: boolean): string {
         `<span style="padding:11px 22px;border-radius:999px;border:1px solid rgba(124,58,237,0.5);color:var(--cyan);font-weight:600;font-size:15px;">${esc(t)}</span>`
     ).join('')
     const inner = `
-<section style="position:relative;padding:88px 48px;background:#0F172A;color:#fff;overflow:hidden;">
+<section class="pdf-keep" style="position:relative;padding:88px 48px;background:#0F172A;color:#fff;overflow:hidden;">
   <div style="position:absolute;inset:0;background:radial-gradient(50% 60% at 80% 10%,rgba(124,58,237,0.25),transparent 60%),radial-gradient(50% 60% at 10% 90%,rgba(6,182,212,0.2),transparent 60%);"></div>
   <div style="max-width:1000px;margin:0 auto;position:relative;z-index:1;text-align:center;">
     <div class="sec-eyebrow" style="font-size:13px;font-weight:600;letter-spacing:0.18em;text-transform:uppercase;color:var(--cyan);">Technologie</div>
@@ -572,13 +589,13 @@ function renderTerms(blocks: WebsiteV3Blocks, editorMode: boolean, num: number):
     const b = blocks.terms
     const cards = b.guarantees.map((g) => `
 <div style="text-align:center;padding:34px 24px;border-radius:16px;background:var(--bg-alt);border:1px solid #E2E8F0;">
-  <div style="font-size:42px;line-height:1;">${g.emoji}</div>
+  <div style="font-size:42px;line-height:1;">${esc(g.emoji)}</div>
   <div style="font-weight:700;font-size:18px;margin:16px 0 8px;">${esc(g.title)}</div>
   <p style="margin:0;font-size:14px;color:var(--muted);line-height:1.55;">${esc(g.description)}</p>
 </div>`).join('')
     const inner = `
 <section style="position:relative;padding:96px 48px;background:#fff;overflow:hidden;">
-  ${secNum(String(num).padStart(2, '0'))}
+  ${secNum(sectionNumber(num))}
   <div style="max-width:1040px;margin:0 auto;position:relative;z-index:1;">
     <div class="sec-eyebrow" style="font-size:13px;font-weight:600;letter-spacing:0.18em;text-transform:uppercase;color:var(--violet);">Spokój i bezpieczeństwo</div>
     <h2 style="margin:12px 0 44px;font-size:40px;font-weight:700;letter-spacing:-0.02em;">${esc(b.title)}</h2>
@@ -586,9 +603,9 @@ function renderTerms(blocks: WebsiteV3Blocks, editorMode: boolean, num: number):
     <div class="pdf-keep" style="margin-top:32px;padding:26px 30px;border-radius:12px;background:rgba(124,58,237,0.08);border-left:4px solid var(--violet);">
       <div style="font-weight:700;margin-bottom:12px;">Warunki formalne</div>
       <div style="display:flex;flex-direction:column;gap:10px;font-size:15px;line-height:1.5;">
-        <div><strong>Płatność:</strong> ${ph(b.paymentTerms)}</div>
-        <div><strong>Forma umowy:</strong> ${ph(b.contractForm)}</div>
-        <div><strong>Prawa autorskie:</strong> ${ph(b.copyrightTerms)}</div>
+        <div><strong>Płatność:</strong> ${esc(b.paymentTerms)}</div>
+        <div><strong>Forma umowy:</strong> ${esc(b.contractForm)}</div>
+        <div><strong>Prawa autorskie:</strong> ${esc(b.copyrightTerms)}</div>
       </div>
     </div>
   </div>
@@ -600,26 +617,26 @@ function renderFooter(data: WebsiteV3OfferData, blocks: WebsiteV3Blocks, editorM
     const b = blocks.footer
     const ci = data.user.companyInfo
     const website = ci?.website ?? ''
-    const websiteDisplay = website.replace(/^https?:\/\//, '')
+    const email = ci?.email || data.user.email
     const logo = safeImageSrc(ci?.logoDark || ci?.logoLight || ci?.logo)
     const logoHtml = logo
         ? `<img src="${logo}" alt="logo" style="max-width:72px;max-height:52px;object-fit:contain;" />`
-        : `<div style="display:flex;align-items:center;justify-content:center;width:44px;height:44px;border:1.5px solid rgba(255,255,255,0.4);border-radius:11px;font-weight:800;font-size:12px;">${ci?.name ? esc(ci.name.slice(0, 3).toUpperCase()) : 'LOGO'}</div>`
-    const validUntil = addDays(data.createdAt, blocks.cover.validityDays)
+        : companyMark(ci?.name, 44)
+    const validUntil = formatDate(resolveValidUntil(data, blocks.cover.validityDays))
     const inner = `
-<section id="cta" class="pdf-full-bleed" style="position:relative;padding:88px 48px 56px;background:var(--grad);color:#fff;overflow:hidden;text-align:center;">
+<section id="cta" class="pdf-full-bleed v3-cta" style="position:relative;padding:88px 48px 56px;background:var(--grad);color:#fff;overflow:hidden;text-align:center;">
   <div style="position:absolute;inset:0;background:radial-gradient(40% 60% at 50% 0%,rgba(255,255,255,0.18),transparent 60%);"></div>
-  <div style="max-width:760px;margin:0 auto;position:relative;z-index:1;">
+  <div class="v3-cta-body" style="max-width:760px;margin:0 auto;position:relative;z-index:1;">
     <h2 style="margin:0;font-size:52px;font-weight:800;letter-spacing:-0.02em;line-height:1.05;">${esc(b.ctaHeadline)}</h2>
     <p style="margin:18px 0 36px;font-size:18px;color:rgba(255,255,255,0.9);">${esc(b.ctaSubtitle)}</p>
-    <div class="no-print" data-sq-action="accept" style="display:inline-block;padding:18px 44px;border-radius:999px;background:#fff;color:var(--violet);font-weight:800;font-size:17px;letter-spacing:0.01em;box-shadow:0 14px 40px rgba(0,0,0,0.2);">AKCEPTUJĘ OFERTĘ I CHCĘ ZACZĄĆ</div>
-    <div style="margin-top:48px;padding-top:32px;border-top:1px solid rgba(255,255,255,0.2);display:flex;flex-direction:column;align-items:center;gap:14px;">
+    <div data-sq-action="accept" style="display:inline-block;padding:18px 44px;border-radius:999px;background:#fff;color:var(--violet);font-weight:800;font-size:17px;letter-spacing:0.01em;box-shadow:0 14px 40px rgba(0,0,0,0.2);">AKCEPTUJĘ OFERTĘ I CHCĘ ZACZĄĆ</div>
+    <div class="v3-cta-contact" style="margin-top:48px;padding-top:32px;border-top:1px solid rgba(255,255,255,0.2);display:flex;flex-direction:column;align-items:center;gap:14px;">
       <div style="display:flex;align-items:center;gap:12px;">
         ${logoHtml}
-        ${safeHref(website) ? `<a href="${safeHref(website)}" style="font-weight:600;border-bottom:1px solid rgba(255,255,255,0.4);">${esc(websiteDisplay)}</a>` : ''}
+        ${website ? `<a href="${externalHref(website)}" style="font-weight:600;border-bottom:1px solid rgba(255,255,255,0.4);">${esc(websiteLabel(website))}</a>` : ''}
       </div>
       <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px 24px;font-size:15px;color:rgba(255,255,255,0.92);">
-        ${data.user.email ? `<span>✉ ${esc(data.user.email)}</span>` : ''}
+        ${email ? `<span>✉ ${esc(email)}</span>` : ''}
         ${ci?.phone ? `<span>☎ ${esc(ci.phone)}</span>` : ''}
       </div>
       <div style="font-size:12px;color:rgba(255,255,255,0.65);margin-top:8px;">
@@ -642,7 +659,7 @@ function renderSection(
 ): string {
     switch (key) {
         case 'needs':        return renderNeeds(blocks, editorMode, sectionNum)
-        case 'packages':     return renderPackages(blocks, editorMode, sectionNum)
+        case 'packages':     return renderPackages(data, blocks, editorMode, sectionNum)
         case 'process':      return renderProcess(blocks, editorMode, sectionNum)
         case 'scope':        return renderScope(blocks, editorMode, sectionNum)
         case 'timeline':     return renderTimeline(blocks, editorMode, sectionNum)
@@ -671,13 +688,13 @@ export function buildWebsiteV3Html(
         .filter((key) => blocks[key]?.enabled !== false)
         .map((key) => {
             const html = renderSection(key, data, blocks, editorMode, sectionNum)
-            if (key !== 'stack') sectionNum++
+            if (html && key !== 'stack') sectionNum++
             return withPageBreakAfter(html, blocks.pageBreakAfter.includes(key))
         })
         .join('\n')
 
     return buildHtmlDocument({
-        title: 'Oferta — Strona internetowa',
+        title: `Oferta ${data.number} — ${data.title}`,
         css: buildCss(zoom),
         body: `<div style="max-width:1280px;margin:0 auto;background:#fff;box-shadow:0 0 80px rgba(15,23,42,0.06);">
 ${withPageBreakAfter(renderCover(data, blocks, editorMode), blocks.pageBreakAfter.includes('cover'))}

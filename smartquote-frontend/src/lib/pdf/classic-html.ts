@@ -3,7 +3,9 @@
 // Replicates the react-pdf OfferDocument layout in pure HTML/CSS for Puppeteer.
 // Design: teal #0891b2 header + slate body — formal business offer.
 
-import { buildHtmlDocument, escapeHtml as esc, safeImageSrc } from './html-shell'
+import { buildHtmlDocument, cssString, escapeHtml as esc, safeImageSrc } from './html-shell'
+import { formatDate } from './document-date'
+import { round2 } from './money'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -17,6 +19,7 @@ export interface ClassicOfferItem {
     discount: number
     totalNet: number
     variantName: string | null
+    isOptional?: boolean
 }
 
 export interface ClassicOfferData {
@@ -24,7 +27,6 @@ export interface ClassicOfferData {
     title: string
     description: string | null
     terms: string | null
-    status: string
     totalNet: number
     totalVat: number
     totalGross: number
@@ -61,7 +63,8 @@ export interface ClassicOfferData {
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 function money(n: number, cur = ''): string {
-    return n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + (cur ? ' ' + cur : '')
+    const amount = n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' })
+    return cur ? `${amount} ${cur}` : amount
 }
 
 // Wraps a region in a clickable overlay that tells the parent editor which
@@ -73,67 +76,24 @@ function editWrap(editorMode: boolean, key: string, inner: string, display: 'blo
     return `<div class="sq-edit" data-key="${key}" style="display:${display};cursor:pointer;border-radius:4px;" onclick="event.stopPropagation();window.parent.postMessage({type:'sq:editBlock',blockKey:'${key}'},'*')">${inner}</div>`
 }
 
-function fmtDate(iso: string | null | undefined): string {
-    if (!iso) return '-'
-    const d = new Date(iso)
-    const day = String(d.getDate()).padStart(2, '0')
-    const mon = String(d.getMonth() + 1).padStart(2, '0')
-    return `${day}.${mon}.${d.getFullYear()}`
-}
-
-const STATUS_MAP: Record<string, string> = {
-    DRAFT: 'Szkic',
-    SENT: 'Wysłana',
-    VIEWED: 'Wyświetlona',
-    NEGOTIATION: 'Negocjacje',
-    ACCEPTED: 'Zaakceptowana',
-    REJECTED: 'Odrzucona',
-    EXPIRED: 'Wygasła',
-}
-
 interface VariantGroup {
     name: string | null
     items: ClassicOfferItem[]
     totalNet: number
-    totalVat: number
     totalGross: number
 }
 
-function groupByVariant(items: ClassicOfferItem[]): VariantGroup[] {
-    const hasVariants = items.some(i => i.variantName)
-    if (!hasVariants) {
-        return [{
-            name: null,
-            items,
-            totalNet: items.reduce((s, i) => s + i.totalNet, 0),
-            totalVat: items.reduce((s, i) => s + i.totalNet * (i.vatRate / 100), 0),
-            totalGross: items.reduce((s, i) => s + i.totalNet * (1 + i.vatRate / 100), 0),
-        }]
-    }
+function buildGroup(name: string | null, items: ClassicOfferItem[]): VariantGroup {
+    const totalNet = items.reduce((sum, item) => sum + item.totalNet, 0)
+    const totalVat = items.reduce((sum, item) => sum + round2(item.totalNet * item.vatRate / 100), 0)
+    return { name, items, totalNet, totalGross: totalNet + totalVat }
+}
 
-    const groups: VariantGroup[] = []
+function groupByVariant(items: ClassicOfferItem[]): VariantGroup[] {
     const baseItems = items.filter(i => !i.variantName)
-    if (baseItems.length > 0) {
-        groups.push({
-            name: null,
-            items: baseItems,
-            totalNet: baseItems.reduce((s, i) => s + i.totalNet, 0),
-            totalVat: baseItems.reduce((s, i) => s + i.totalNet * (i.vatRate / 100), 0),
-            totalGross: baseItems.reduce((s, i) => s + i.totalNet * (1 + i.vatRate / 100), 0),
-        })
-    }
-    const variantNames = [...new Set(items.filter(i => i.variantName).map(i => i.variantName!))]
-    for (const vName of variantNames) {
-        const vItems = items.filter(i => i.variantName === vName)
-        groups.push({
-            name: vName,
-            items: vItems,
-            totalNet: vItems.reduce((s, i) => s + i.totalNet, 0),
-            totalVat: vItems.reduce((s, i) => s + i.totalNet * (i.vatRate / 100), 0),
-            totalGross: vItems.reduce((s, i) => s + i.totalNet * (1 + i.vatRate / 100), 0),
-        })
-    }
-    return groups
+    const variantNames = [...new Set(items.flatMap(i => i.variantName ?? []))]
+    const variants = variantNames.map(name => buildGroup(name, items.filter(i => i.variantName === name)))
+    return baseItems.length > 0 || variants.length === 0 ? [buildGroup(null, baseItems), ...variants] : variants
 }
 
 // ── HTML sections ─────────────────────────────────────────────────────────────
@@ -208,9 +168,8 @@ function renderParties(d: ClassicOfferData): string {
 
 function renderMetaBar(d: ClassicOfferData): string {
     const cells: [string, string][] = [
-        ['Data', fmtDate(d.createdAt)],
-        ['Ważna do', fmtDate(d.validUntil)],
-        ['Status', STATUS_MAP[d.status] ?? d.status],
+        ['Data', formatDate(d.createdAt)],
+        ['Ważna do', d.validUntil ? formatDate(d.validUntil) : 'bezterminowo'],
         ['Płatność', `${d.paymentDays} dni`],
     ]
     const cellsHtml = cells.map(([label, value]) => `
@@ -222,39 +181,41 @@ function renderMetaBar(d: ClassicOfferData): string {
     return `<div style="display:flex;background:#f1f5f9;padding:6px;margin-bottom:10px;">${cellsHtml}</div>`
 }
 
-function renderTableHeader(): string {
-    const cols: [string, string][] = [
-        ['4%', 'Lp'],
-        ['40%', 'Nazwa'],
-        ['7%', 'Ilość'],
-        ['6%', 'Jm'],
-        ['11%', 'Cena netto'],
-        ['7%', 'VAT'],
-        ['7%', 'Rabat'],
-        ['18%', 'Wartość netto'],
-    ]
-    const th = cols.map(([w, t]) =>
-        `<th style="width:${w};padding:3px 2px;text-align:${t === 'Lp' ? 'center' : t === 'Wartość netto' || t === 'Cena netto' || t === 'Ilość' || t === 'VAT' || t === 'Rabat' ? 'right' : 'left'};color:#fff;font-size:7pt;font-weight:700;">${t}</th>`
+const TABLE_COLUMNS = [
+    { width: '4%', align: 'center', label: 'Lp.' },
+    { width: '38%', align: 'left', label: 'Nazwa' },
+    { width: '7%', align: 'right', label: 'Ilość' },
+    { width: '7%', align: 'left', label: 'Jm.' },
+    { width: '13%', align: 'right', label: 'Cena netto' },
+    { width: '7%', align: 'right', label: 'VAT' },
+    { width: '7%', align: 'right', label: 'Rabat' },
+    { width: '17%', align: 'right', label: 'Wartość netto' },
+]
+
+function renderHeaderRow(): string {
+    const cells = TABLE_COLUMNS.map(({ width, align, label }) =>
+        `<th style="width:${width};padding:6px;text-align:${align};color:#fff;font-size:7pt;font-weight:700;white-space:nowrap;">${label}</th>`
     ).join('')
-    return `<thead><tr style="background:#0891b2;border:0.4px solid #000;">${th}</tr></thead>`
+    return `<tr style="background:#0891b2;">${cells}</tr>`
 }
 
 function renderItemRow(item: ClassicOfferItem, idx: number): string {
-    const bg = idx % 2 === 0 ? '#ffffff' : '#f8fafc'
-    const cells: [string, string, string][] = [
-        ['4%', 'center', String(idx + 1)],
-        ['40%', 'left', esc(item.name) + (item.description ? `<br><span style="font-size:6.5pt;color:#64748b;">${esc(item.description)}</span>` : '')],
-        ['7%', 'right', String(item.quantity)],
-        ['6%', 'right', item.unit],
-        ['11%', 'right', money(item.unitPrice)],
-        ['7%', 'right', `${item.vatRate}%`],
-        ['7%', 'right', item.discount > 0 ? `${item.discount}%` : '-'],
-        ['18%', 'right', money(item.totalNet)],
+    const optional = item.isOptional ? ' <span style="color:#0891b2;">(opcjonalnie)</span>' : ''
+    const description = item.description ? `<br><span style="font-size:6.5pt;color:#64748b;">${esc(item.description)}</span>` : ''
+    const values = [
+        String(idx + 1),
+        `${esc(item.name)}${optional}${description}`,
+        item.quantity.toLocaleString('pl-PL'),
+        esc(item.unit),
+        money(item.unitPrice),
+        `${item.vatRate}%`,
+        item.discount > 0 ? `${item.discount}%` : '–',
+        money(item.totalNet),
     ]
-    const tds = cells.map(([w, align, val]) =>
-        `<td style="width:${w};padding:3px 2px;text-align:${align};font-size:7pt;color:#1e293b;border:0.3px solid #000;">${val}</td>`
+    const cells = TABLE_COLUMNS.map(({ align }, i) =>
+        `<td style="padding:5px 6px;text-align:${align};vertical-align:top;font-size:7.5pt;color:#1e293b;border-bottom:1px solid #e2e8f0;">${values[i]}</td>`
     ).join('')
-    return `<tr style="background:${bg};">${tds}</tr>`
+    return `<tr style="background:${idx % 2 === 0 ? '#ffffff' : '#f8fafc'};">${cells}</tr>`
 }
 
 function renderItemsTable(d: ClassicOfferData): string {
@@ -273,7 +234,7 @@ function renderItemsTable(d: ClassicOfferData): string {
             }
         }
 
-        if (hasVariants) html += renderTableHeader().replace('<thead>', '').replace('</thead>', '')
+        if (hasVariants) html += renderHeaderRow()
 
         for (const item of group.items) {
             html += renderItemRow(item, rowIndex++)
@@ -282,8 +243,8 @@ function renderItemsTable(d: ClassicOfferData): string {
         if (hasVariants) {
             html += `
 <tr>
-  <td colspan="6"></td>
-  <td colspan="2" style="padding:3px 6px;text-align:right;font-size:8pt;">
+  <td colspan="4"></td>
+  <td colspan="4" style="padding:6px 6px 10px;text-align:right;font-size:8pt;">
     <div style="color:#64748b;">Netto sekcji: <strong style="color:#1e293b;">${money(group.totalNet, d.currency)}</strong></div>
     <div style="color:#64748b;margin-top:2px;">Brutto sekcji: <strong style="color:#1e293b;">${money(group.totalGross, d.currency)}</strong></div>
   </td>
@@ -296,7 +257,7 @@ function renderItemsTable(d: ClassicOfferData): string {
     return `
 <div style="margin-bottom:10px;">
   <table style="width:100%;border-collapse:collapse;font-size:7pt;">
-    ${hasVariants ? '' : renderTableHeader()}
+    ${hasVariants ? '' : `<thead>${renderHeaderRow()}</thead>`}
     <tbody>
       ${groupHtml}
     </tbody>
@@ -305,8 +266,10 @@ function renderItemsTable(d: ClassicOfferData): string {
 }
 
 function renderTotals(d: ClassicOfferData): string {
+    const defaultVariant = d.items.find(item => item.variantName)?.variantName
+    const totalLabel = defaultVariant ? `Razem do zapłaty (wariant: ${defaultVariant})` : 'Razem do zapłaty'
     return `
-<div style="display:flex;flex-direction:column;align-items:flex-end;margin-bottom:12px;">
+<div class="keep" style="display:flex;flex-direction:column;align-items:flex-end;margin-bottom:12px;">
   <div style="display:flex;gap:8px;align-items:center;margin-bottom:3px;">
     <span style="font-size:9pt;color:#1e293b;min-width:60px;">Netto:</span>
     <span style="font-size:9pt;font-weight:700;color:#1e293b;min-width:100px;text-align:right;">${money(d.totalNet, d.currency)}</span>
@@ -316,8 +279,8 @@ function renderTotals(d: ClassicOfferData): string {
     <span style="font-size:9pt;font-weight:700;color:#1e293b;min-width:100px;text-align:right;">${money(d.totalVat, d.currency)}</span>
   </div>
   <div style="background:#0891b2;padding:6px 12px;margin-top:4px;display:flex;gap:8px;align-items:center;min-width:280px;">
-    <span style="color:#fff;font-size:8pt;font-weight:700;flex:1;">Razem do zapłaty:</span>
-    <span style="color:#fff;font-size:8pt;font-weight:700;min-width:100px;text-align:right;">${money(d.totalGross, d.currency)}</span>
+    <span style="color:#fff;font-size:8pt;font-weight:700;flex:1;">${esc(totalLabel)}:</span>
+    <span style="color:#fff;font-size:10pt;font-weight:700;min-width:100px;text-align:right;white-space:nowrap;">${money(d.totalGross, d.currency)}</span>
   </div>
 </div>`
 }
@@ -326,10 +289,9 @@ function renderTotals(d: ClassicOfferData): string {
 
 export function buildClassicHtml(data: ClassicOfferData, options?: { editorMode?: boolean }): string {
     const editorMode = options?.editorMode ?? false
-    const today = fmtDate(new Date().toISOString())
     const company = data.user.company || data.user.name || null
     const website = data.user.website?.replace(/^https?:\/\//, '') ?? null
-    const footerParts = [company, website, today].filter(Boolean).join(' · ')
+    const footerParts = [company, website, `Oferta ${data.number}`].filter(Boolean).join(' · ')
 
     // In editorMode, always render a clickable region for each section — even
     // when empty — so the user has an obvious target to click and fill.
@@ -366,17 +328,19 @@ html,body{
 }
 a{color:inherit;text-decoration:none;}
 img{display:block;}
-.content{padding:10px 40px 60px;}
+.content{padding:14px 40px 24px;}
 @media print{
   *{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important;}
-  .doc-footer{position:fixed;bottom:0;left:0;right:0;}
+  .doc-footer{display:none;}
+  .keep{break-inside:avoid;}
   thead{display:table-header-group;}
   tr{break-inside:avoid;}
-  @page{size:A4;margin:10mm 0 16mm;}
+  @page{size:A4;margin:12mm 0 16mm;@bottom-center{content:${cssString(footerParts)} " · Strona " counter(page) " z " counter(pages);font-family:'Outfit',sans-serif;font-size:7pt;color:#94a3b8;}}
+  @page :first{margin-top:0;}
 }${editorCss}`
 
     return buildHtmlDocument({
-        title: `Oferta ${esc(data.number)}`,
+        title: `Oferta ${data.number}`,
         css,
         body: `${renderHeader(data)}
 <div class="content">
@@ -387,12 +351,12 @@ img{display:block;}
   ${editWrap(editorMode, 'items', `${renderItemsTable(data)}
   ${renderTotals(data)}`)}
   ${editWrap(editorMode, 'terms', termsInner)}
-  <div style="display:flex;flex-direction:column;align-items:flex-end;margin-top:16px;">
-    <div style="border-top:0.5px solid #e2e8f0;width:175px;margin-bottom:3px;"></div>
+  <div class="keep" style="display:flex;flex-direction:column;align-items:flex-end;margin-top:36px;">
+    <div style="border-top:0.5px solid #94a3b8;width:175px;margin-bottom:3px;"></div>
     <div style="font-size:7pt;color:#94a3b8;width:175px;text-align:center;">Podpis</div>
   </div>
 </div>
-<div class="doc-footer" style="position:fixed;bottom:0;left:0;right:0;padding:6px 40px 15px;border-top:0.5px solid #e2e8f0;background:#fff;">
+<div class="doc-footer" style="margin:0 40px;padding:6px 0 15px;border-top:0.5px solid #e2e8f0;background:#fff;">
   <div style="font-size:7pt;color:#94a3b8;text-align:center;">${esc(footerParts)}</div>
 </div>`,
     })

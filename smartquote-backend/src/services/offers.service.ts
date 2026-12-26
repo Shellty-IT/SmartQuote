@@ -43,7 +43,7 @@ function syncSinglePlaceholderItem(
         description: item.description ?? undefined,
         unit: item.unit,
         ...splitTotalNet(item, totals.totalNet),
-        vatRate: 23,
+        vatRate: totals.vatRate,
         isOptional: item.isOptional,
         minQuantity: item.minQuantity ?? undefined,
         maxQuantity: item.maxQuantity ?? undefined,
@@ -104,7 +104,7 @@ function normalizeOfferFromBlockTotals<T extends OfferWithBlockTotals>(offer: T)
         items: [{
             ...item,
             unitPrice: new Decimal(unitPrice).toDecimalPlaces(2),
-            vatRate: new Decimal(23),
+            vatRate: new Decimal(totals.vatRate),
             totalNet: new Decimal(totals.totalNet),
             totalVat: new Decimal(totals.totalVat),
             totalGross: new Decimal(totals.totalGross),
@@ -205,11 +205,17 @@ export class OffersService {
         const updateData: UpdateOfferData = {
             title: data.title,
             description: sanitizeRichText(data.description),
-            validUntil: data.validUntil ? new Date(data.validUntil) : undefined,
+            validUntil: data.validUntil ? new Date(data.validUntil) : data.validUntil === undefined ? undefined : null,
             notes: data.notes,
             terms: sanitizeRichText(data.terms),
             paymentDays: data.paymentDays,
         };
+
+        if (data.clientId && data.clientId !== existing.clientId) {
+            if (!(await clientsRepository.existsForUser(data.clientId, userId))) throw new NotFoundError('Klient');
+            updateData.clientId = data.clientId;
+            updateData.leadId = null;
+        }
 
         if (data.requireAuditTrail !== undefined) {
             updateData.requireAuditTrail = data.requireAuditTrail;
@@ -239,7 +245,8 @@ export class OffersService {
                 existing.templateType,
             );
             if (totals) {
-                Object.assign(updateData, totals);
+                const { totalNet, totalVat, totalGross } = totals;
+                Object.assign(updateData, { totalNet, totalVat, totalGross });
 
                 // Doc-template offers carry a single placeholder item mirroring
                 // the headline price. Without this, the items table shows a

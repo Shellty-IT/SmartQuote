@@ -39,6 +39,7 @@ function EditOfferForm({ offer }: { offer: Offer }) {
         isSubmitting,
         selectedClient,
         setSelectedClient,
+        selectedLead,
         offerDetails,
         updateDetails,
         items,
@@ -55,6 +56,7 @@ function EditOfferForm({ offer }: { offer: Offer }) {
         handleSubmit,
         router,
     } = useOfferForm({ initialData: offer });
+    const recipient = selectedClient ?? selectedLead;
 
     if (isLoadingClients) return <PageLoader />;
 
@@ -89,7 +91,7 @@ function EditOfferForm({ offer }: { offer: Offer }) {
                     <StepDetails
                         details={offerDetails}
                         onUpdate={updateDetails}
-                        clientName={selectedClient?.name}
+                        clientName={recipient?.name}
                         hideTemplateSelector
                     />
                 )}
@@ -105,9 +107,9 @@ function EditOfferForm({ offer }: { offer: Offer }) {
                     />
                 )}
 
-                {currentStep === 'summary' && selectedClient && (
+                {currentStep === 'summary' && recipient && (
                     <StepSummary
-                        client={selectedClient}
+                        client={recipient}
                         details={offerDetails}
                         items={items}
                         totals={totals}

@@ -10,6 +10,7 @@ import { Button, Input, Select, Textarea, LoadingSpinner } from '@/components/ui
 import { Client, ContractItem } from '@/types';
 import { useToast } from '@/contexts/ToastContext';
 import { useTranslations } from '@/i18n';
+import { ApiError } from '@/lib/api';
 
 export default function EditContractPage({ params }: { params: Promise<{ id: string }> }) {
     const { id } = use(params);
@@ -53,7 +54,7 @@ export default function EditContractPage({ params }: { params: Promise<{ id: str
                 endDate: contract.endDate ? contract.endDate.split('T')[0] : '',
                 terms: contract.terms || '',
                 paymentTerms: contract.paymentTerms || '',
-                paymentDays: contract.paymentDays || 14,
+                paymentDays: contract.paymentDays ?? 14,
                 notes: contract.notes || '',
                 items: contract.items.length > 0
                     ? contract.items.map((item: ContractItem) => ({
@@ -80,24 +81,23 @@ export default function EditContractPage({ params }: { params: Promise<{ id: str
         e.preventDefault();
         setLoading(true);
 
-        const response = await updateContract(id, {
-            ...formData,
-            paymentDays: Number(formData.paymentDays),
-            items: formData.items.map((item, index) => ({
-                ...item,
-                quantity: Number(item.quantity),
-                unitPrice: Number(item.unitPrice),
-                vatRate: Number(item.vatRate),
-                discount: Number(item.discount),
-                position: index,
-            })),
-        });
-
-        if (response.success) {
+        try {
+            await updateContract(id, {
+                ...formData,
+                paymentDays: Number(formData.paymentDays),
+                items: formData.items.map((item, index) => ({
+                    ...item,
+                    quantity: Number(item.quantity),
+                    unitPrice: Number(item.unitPrice),
+                    vatRate: Number(item.vatRate),
+                    discount: Number(item.discount),
+                    position: index,
+                })),
+            });
             toast.success(t.toasts.updated, t.toasts.updatedDesc);
             router.push(`/dashboard/contracts/${id}`);
-        } else {
-            toast.error(t.toasts.error, t.toasts.updateError);
+        } catch (error) {
+            toast.error(t.toasts.error, error instanceof ApiError ? error.message : t.toasts.updateError);
             setLoading(false);
         }
     };

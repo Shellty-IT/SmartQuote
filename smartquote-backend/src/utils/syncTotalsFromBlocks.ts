@@ -8,20 +8,30 @@
 // override (then the caller keeps the line-item totals, which is correct for
 // classic offers).
 
-// templateType → block key holding `{ priceOverride, priceType? }`.
-const PRICE_BLOCK_KEY: Record<string, string> = {
-    proposal: 'pricingExtra',
-    mobile_simple: 'process',
-    universal: 'pricing',
-    shop: 'pricing',
-    website_v2: 'pricing',
-    website_v3: 'pricing',
+// templateType → block holding `{ priceOverride, priceType?, vat? }` and the price
+// type assumed when the block does not store one.
+const PRICE_BLOCK: Record<string, { key: string; defaultType: 'net' | 'gross' }> = {
+    proposal: { key: 'pricingExtra', defaultType: 'gross' },
+    shop: { key: 'pricing', defaultType: 'gross' },
+    website_v2: { key: 'pricing', defaultType: 'gross' },
+    website_v3: { key: 'pricing', defaultType: 'gross' },
+    support: { key: 'pricing', defaultType: 'net' },
+    mobile_app: { key: 'pricing', defaultType: 'net' },
+    mobile_simple: { key: 'process', defaultType: 'net' },
+    universal: { key: 'pricing', defaultType: 'net' },
 };
+
+const DEFAULT_VAT_RATE = 23;
 
 export interface BlockTotals {
     totalNet: number;
     totalVat: number;
     totalGross: number;
+    vatRate: number;
+}
+
+function toVatRate(value: unknown): number {
+    return typeof value === 'number' && value >= 0 ? value : DEFAULT_VAT_RATE;
 }
 
 export function syncTotalsFromBlocks(
@@ -31,22 +41,23 @@ export function syncTotalsFromBlocks(
     try {
         // Fall back to the proposal path so existing callers that don't pass a
         // templateType keep their previous behaviour.
-        const key = PRICE_BLOCK_KEY[templateType ?? 'proposal'];
-        if (!key) return null;
+        const source = PRICE_BLOCK[templateType ?? 'proposal'];
+        if (!source) return null;
 
-        const block = blocks[key] as Record<string, unknown> | undefined;
+        const block = blocks[source.key] as Record<string, unknown> | undefined;
         if (!block || block.priceOverride == null) return null;
 
         const override = Number(block.priceOverride);
         if (isNaN(override) || override <= 0) return null;
 
-        // priceType is optional; templates without it treat the override as gross.
-        const isNet = (block.priceType as string | undefined) === 'net';
-        const totalGross = isNet ? Math.round(override * 1.23 * 100) / 100 : override;
-        const totalNet = isNet ? override : Math.round((override / 1.23) * 100) / 100;
+        const isNet = (block.priceType ?? source.defaultType) === 'net';
+        const vatRate = toVatRate(block.vat);
+        const multiplier = 1 + vatRate / 100;
+        const totalGross = isNet ? Math.round(override * multiplier * 100) / 100 : override;
+        const totalNet = isNet ? override : Math.round((override / multiplier) * 100) / 100;
         const totalVat = Math.round((totalGross - totalNet) * 100) / 100;
 
-        return { totalGross, totalNet, totalVat };
+        return { totalNet, totalVat, totalGross, vatRate };
     } catch {
         return null;
     }

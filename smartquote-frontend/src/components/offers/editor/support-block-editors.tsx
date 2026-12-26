@@ -745,7 +745,31 @@ export function PricingEditor({
                 <input className={inputCls} value={block.invoiceDay} placeholder="1" onChange={(e) => upd({ invoiceDay: e.target.value })} />
             </Field>
 
-            <SectionDivider label="7A — Zestawienie cen" />
+            <Row2>
+                <Field label="Wartość miesięczna netto (puste = suma z pozycji oferty)">
+                    <input
+                        type="number"
+                        min={0}
+                        step={0.01}
+                        className={inputCls}
+                        value={block.priceOverride ?? ''}
+                        placeholder="np. 1500"
+                        onChange={(e) => upd({ priceOverride: e.target.value === '' ? null : Number(e.target.value) })}
+                    />
+                </Field>
+                <Field label="VAT (%)">
+                    <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        className={inputCls}
+                        value={block.vat}
+                        onChange={(e) => upd({ vat: Number(e.target.value) })}
+                    />
+                </Field>
+            </Row2>
+
+            <SectionDivider label="Zestawienie cen" />
             {pkgKeys.map((key, ki) => (
                 <div key={key} className="mb-4 rounded-lg border border-border p-3">
                     <p className="mb-2 text-xs font-semibold text-muted-foreground">{pkgLabels[ki]}</p>
@@ -777,7 +801,7 @@ export function PricingEditor({
                 </div>
             ))}
 
-            <SectionDivider label="7B — Warunki umowy" />
+            <SectionDivider label="Warunki umowy" />
             {block.terms.map((term, i) => (
                 <div key={i} className="mb-2 flex gap-2">
                     <input
@@ -811,7 +835,7 @@ export function PricingEditor({
             ))}
             <AddBtn onClick={() => upd({ terms: [...block.terms, { icon: '📋', title: '', value: '' }] })} label="Dodaj warunek" />
 
-            <SectionDivider label="7C — Raport miesięczny" />
+            <SectionDivider label="Raport miesięczny" />
             {block.reportItems.map((item, i) => (
                 <div key={i} className="mb-2 flex gap-2">
                     <input

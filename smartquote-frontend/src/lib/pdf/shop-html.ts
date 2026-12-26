@@ -2,6 +2,8 @@
 // Generates a full HTML string for the "Sklep internetowy" offer template.
 // Used by: Puppeteer PDF route + HTML preview route.
 
+import { formatDate, resolveValidUntil } from './document-date'
+import { formatMoney, PRICE_ON_REQUEST, resolvePriceBreakdown, vatLabel } from './money'
 import { mergeShopWithDefaults, type ShopBlocks, type ShopSectionKey } from './shop-blocks'
 import { buildHtmlDocument, escapeHtml as esc, safeImageSrc } from './html-shell'
 import { withPageBreakAfter } from './section-layout'
@@ -14,6 +16,7 @@ export interface ShopOfferData {
     currency: string
     paymentDays: number
     createdAt: string | Date
+    validUntil?: string | null
     client: {
         name: string
         company?: string | null
@@ -32,19 +35,6 @@ export interface ShopOfferData {
         } | null
     } | null
     blocks?: unknown | null
-}
-
-// ── Helpers ───────────────────────────────────────────────────────────────────
-
-function formatDate(d: string | Date): string {
-    const dt = typeof d === 'string' ? new Date(d) : d
-    return dt.toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' })
-}
-
-function addDays(d: string | Date, days: number): string {
-    const dt = typeof d === 'string' ? new Date(d) : new Date(d)
-    dt.setDate(dt.getDate() + days)
-    return dt.toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' })
 }
 
 // ── Editor-mode click wrapper ─────────────────────────────────────────────────
@@ -289,9 +279,13 @@ a { color: inherit; text-decoration: none; }
   .doc { box-shadow: none !important; }
   .cover-deco1, .cover-deco2, .footer-deco { display: none !important; }
   .sec { padding: 36px 40px !important; }
-  .cover { page-break-after: always; min-height: 100vh; }
+  .cover { page-break-after: always; }
+  .cover, .shop-footer { min-height: 100vh; display: flex; flex-direction: column; }
+  .cover-body { flex: 1; display: flex; flex-direction: column; }
+  .cover-tag, .cover-bar { margin-top: auto; }
+  .footer-body { margin-top: auto; margin-bottom: auto; }
   /* Reduce rule's bottom margin so its break-after:avoid reliably glues it to the first content row */
-  .sec-rule { margin-bottom: 10px !important; }
+  .sec-rule { margin-bottom: 26px !important; }
   /* Prevent a page break immediately before the main content grid of each section */
   .grid-3, .grid-2, .grid-3opt, .timeline, .tags-wrap, .warranty-grid, .about-stats { break-before: avoid-page; page-break-before: avoid; }
   @page { size: A4; margin: 10mm 0; }
@@ -319,37 +313,37 @@ function renderCover(data: ShopOfferData, blocks: ShopBlocks, editorMode: boolea
     const co = data.user?.companyInfo
     const logo = safeImageSrc(co?.logoDark || co?.logoLight || co?.logo)
     const logoHtml = logo
-        ? `<img src="${logo}" alt="logo" />`
-        : `<span style="font-size:10px;font-weight:800;letter-spacing:1px;color:#F4A261;">LOGO</span>`
+        ? `<div class="cover-logo-box"><img src="${logo}" alt="logo" /></div>`
+        : `<span style="font-size:20px;font-weight:800;">${esc(co?.name ?? '')}</span>`
     const website = co?.website ?? ''
     const clientDisplay = data.client.company || data.client.name
 
-    const offerDate = formatDate(data.createdAt)
-    const validUntil = addDays(data.createdAt, blocks.cover.validityDays)
+    const offerDate = formatDate(data.createdAt, 'long')
+    const validUntil = formatDate(resolveValidUntil(data, blocks.cover.validityDays), 'long')
     const offerNumber = esc(data.number)
 
     const inner = `
   <section class="sec cover pdf-full-bleed" style="position:relative;">
     <div class="cover-deco1"></div>
     <div class="cover-deco2"></div>
-    <div style="position:relative;">
+    <div class="cover-body" style="position:relative;">
       <!-- top bar -->
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:96px;">
         <div style="display:flex;align-items:center;gap:14px;">
-          <div class="cover-logo-box">${logoHtml}</div>
+          ${logoHtml}
           ${website ? `<span style="font-size:14px;font-weight:600;color:rgba(255,255,255,.85);">${esc(website.replace(/^https?:\/\//, ''))}</span>` : ''}
         </div>
         <span style="font-size:12px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:rgba(255,255,255,.5);">Oferta handlowa</span>
       </div>
       <!-- heading -->
-      <div style="font-size:13px;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:#F4A261;margin-bottom:20px;">${esc(blocks.cover.tag)}</div>
+      <div class="cover-tag" style="font-size:13px;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:#F4A261;margin-bottom:20px;">${esc(blocks.cover.tag)}</div>
       <h1 class="cover-h1">${esc(blocks.cover.subtitle).replace(/(\S+)$/, `<span style="color:#F4A261;">$1</span>`)}</h1>
       <div style="font-size:17px;color:rgba(255,255,255,.8);margin-bottom:8px;">Przygotowana dla:</div>
       <div style="font-size:26px;font-weight:700;margin-bottom:110px;">
         <span style="color:inherit;font-weight:700;">${esc(clientDisplay)}</span>
       </div>
       <!-- bottom bar -->
-      <div style="display:flex;flex-wrap:wrap;gap:40px;padding-top:24px;border-top:1px solid rgba(255,255,255,.14);">
+      <div class="cover-bar" style="display:flex;flex-wrap:wrap;gap:40px;padding-top:24px;border-top:1px solid rgba(255,255,255,.14);">
         <div>
           <div style="font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:rgba(255,255,255,.5);margin-bottom:6px;">Numer oferty</div>
           <div style="font-size:15px;font-weight:600;"><span class="highlight">${offerNumber}</span></div>
@@ -360,7 +354,7 @@ function renderCover(data: ShopOfferData, blocks: ShopBlocks, editorMode: boolea
         </div>
         <div>
           <div style="font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:rgba(255,255,255,.5);margin-bottom:6px;">Ważność oferty</div>
-          <div style="font-size:15px;font-weight:600;"><span class="highlight">${esc(String(blocks.cover.validityDays))} dni (do ${validUntil})</span></div>
+          <div style="font-size:15px;font-weight:600;"><span class="highlight">do ${validUntil}</span></div>
         </div>
       </div>
     </div>
@@ -515,20 +509,29 @@ function renderPricing(data: ShopOfferData, blocks: ShopBlocks, editorMode: bool
         </div>`).join('')}
       </div>` : ''
 
-    // Price summary — a manual override (interpreted per priceType) wins, otherwise
-    // the offer's computed total for that type is used. Both net and gross are always
-    // shown, so we derive whichever figure is missing from the chosen one.
-    const VAT = 1.23
-    let net: number
-    let totalGross: number
-    if (b.priceType === 'net') {
-        net = b.priceOverride !== null ? b.priceOverride : (data.totalNet ?? data.totalGross / VAT)
-        totalGross = net * VAT
-    } else {
-        totalGross = b.priceOverride !== null ? b.priceOverride : data.totalGross
-        net = totalGross / VAT
-    }
-    const vat = totalGross - net
+    const price = resolvePriceBreakdown({
+        priceOverride: b.priceOverride,
+        priceType: b.priceType,
+        totalNet: data.totalNet,
+        totalGross: data.totalGross,
+    })
+    const summaryHtml = price ? `
+        <div class="price-summary-row">
+          <span>Razem netto</span>
+          <span style="font-weight:600;color:#1A1A2A;">${esc(formatMoney(price.net, data.currency))}</span>
+        </div>
+        <div class="price-summary-row" style="border-bottom:1px solid #E5E8F0;">
+          <span>${vatLabel(price.vatRate)}</span>
+          <span style="font-weight:600;color:#1A1A2A;">${esc(formatMoney(price.vat, data.currency))}</span>
+        </div>
+        <div class="price-total">
+          <span>Razem brutto</span>
+          <span class="price-total-badge">${esc(formatMoney(price.gross, data.currency))}</span>
+        </div>` : `
+        <div class="price-total">
+          <span>Razem</span>
+          <span class="price-total-badge">${PRICE_ON_REQUEST}</span>
+        </div>`
 
     const inner = `
     <span class="sec-num">${String(num).padStart(2, '0')}</span>
@@ -545,23 +548,7 @@ function renderPricing(data: ShopOfferData, blocks: ShopBlocks, editorMode: bool
         </thead>
         <tbody>${rows}</tbody>
       </table>
-      <div class="price-summary">
-        <div class="price-summary-row">
-          <span>Razem netto</span>
-          <span style="font-weight:600;color:#1A1A2A;">
-            <span class="highlight">${net.toFixed(0)} ${esc(data.currency)}</span>
-          </span>
-        </div>
-        <div class="price-summary-row" style="border-bottom:1px solid #E5E8F0;">
-          <span>VAT 23%</span>
-          <span style="font-weight:600;color:#1A1A2A;">
-            <span class="highlight">${vat.toFixed(0)} ${esc(data.currency)}</span>
-          </span>
-        </div>
-        <div class="price-total">
-          <span>Razem brutto</span>
-          <span><span class="price-total-badge">${totalGross.toFixed(0)} ${esc(data.currency)}</span></span>
-        </div>
+      <div class="price-summary">${summaryHtml}
       </div>
     </div>
     ${extrasHtml}
@@ -642,19 +629,19 @@ function renderFooter(data: ShopOfferData, blocks: ShopBlocks, editorMode: boole
     const co = data.user?.companyInfo
     const logo = safeImageSrc(co?.logoDark || co?.logoLight || co?.logo)
     const logoHtml = logo
-        ? `<img src="${logo}" alt="logo" />`
-        : `<span style="font-size:10px;font-weight:800;letter-spacing:1px;color:#F4A261;">LOGO</span>`
+        ? `<div class="footer-logo-box"><img src="${logo}" alt="logo" /></div>`
+        : ''
     const website = co?.website ?? ''
     const email = co?.email ?? data.user?.email ?? ''
     const phone = co?.phone ?? ''
     const companyName = co?.name ?? data.user?.name ?? ''
-    const validUntil = addDays(data.createdAt, blocks.cover.validityDays)
+    const validUntil = formatDate(resolveValidUntil(data, blocks.cover.validityDays), 'long')
     const f = blocks.footer
 
     const inner = `
   <section class="sec shop-footer pdf-full-bleed" style="position:relative;">
     <div class="footer-deco"></div>
-    <div style="position:relative;">
+    <div class="footer-body" style="position:relative;">
       <div style="display:flex;flex-direction:column;align-items:center;text-align:center;margin-bottom:40px;">
         <div style="font-size:22px;font-weight:800;margin-bottom:8px;">${esc(f.ctaTitle)}</div>
         <p style="font-size:14px;color:rgba(255,255,255,.7);max-width:440px;margin:0 0 24px;">${esc(f.ctaSubtitle)}</p>
@@ -662,7 +649,7 @@ function renderFooter(data: ShopOfferData, blocks: ShopBlocks, editorMode: boole
       </div>
       <div class="footer-grid">
         <div style="display:flex;align-items:center;gap:12px;">
-          <div class="footer-logo-box">${logoHtml}</div>
+          ${logoHtml}
           ${website ? `<span style="font-size:14px;font-weight:600;color:#fff;">${esc(website.replace(/^https?:\/\//, ''))}</span>` : ''}
         </div>
         <div style="font-size:13.5px;line-height:1.8;color:rgba(255,255,255,.8);">
@@ -675,7 +662,7 @@ function renderFooter(data: ShopOfferData, blocks: ShopBlocks, editorMode: boole
         </div>
       </div>
       <p style="font-size:11px;line-height:1.6;color:rgba(255,255,255,.45);text-align:center;margin:24px 0 0;">
-        © ${new Date().getFullYear()} ${companyName ? `<span class="highlight">${esc(companyName)}</span>` : ''}. Wszelkie prawa zastrzeżone.
+        © ${new Date().getFullYear()} ${companyName ? `<span class="highlight">${esc(companyName)}</span> · ` : ''}Wszelkie prawa zastrzeżone.
         Niniejsza oferta ma charakter poufny i jest przeznaczona wyłącznie dla wskazanego adresata.
       </p>
     </div>
@@ -749,7 +736,7 @@ export function buildShopHtml(
         : ''
 
     return buildHtmlDocument({
-        title: esc(data.title),
+        title: data.title,
         css: buildCss(),
         extraHead: zoomStyle,
         body: `<div class="doc">

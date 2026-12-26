@@ -3,6 +3,9 @@
 // Works on Vercel (downloads chromium to /tmp) and locally
 // when PUPPETEER_EXECUTABLE_PATH points to a local Chrome installation.
 
+import { symlink } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { Browser, Page } from 'puppeteer-core'
 import { applyPrintPagination } from './print-preview'
 
@@ -30,6 +33,14 @@ export function isPdfResourceUrlAllowed(rawUrl: string): boolean {
     }
 }
 
+async function linkDocumentFonts(): Promise<void> {
+    try {
+        await symlink(join(process.cwd(), 'fonts'), join(tmpdir(), 'fonts', 'documents'))
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+    }
+}
+
 // Launches a fresh, unshared browser per call. A module-level cached instance
 // previously raced across concurrent invocations sharing one lambda: whichever
 // request finished first closed the browser out from under the other.
@@ -42,6 +53,7 @@ async function launchBrowser(): Promise<Browser> {
     } else {
         const chromium = await import('@sparticuz/chromium')
         executablePath = await chromium.default.executablePath()
+        await linkDocumentFonts()
     }
 
     const chromiumArgs = process.env.PUPPETEER_EXECUTABLE_PATH
