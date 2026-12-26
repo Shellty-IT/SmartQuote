@@ -2,10 +2,23 @@
 // HTML generator for the "System dedykowany" contract template.
 // Navy #1B3A5C / Gold #C9A84C design — same as services template.
 import {
+    amountField,
     blank,
+    clauseRef,
+    countForm,
+    HOURS,
+    instalmentFields,
+    totalWordsClause,
+    vatClause,
+    YEARS,
+} from './contract-text'
+import {
     buildNavyContractCss,
+    clauseHeading,
     NAVY_CONTRACT_EDITOR_SCRIPT,
-    renderLogo,
+    renderNavyFooter,
+    renderNavyHeader,
+    renderNavySignatures,
     sectionAttr,
     type NavyContractHtmlOptions,
 } from './contract-navy-base'
@@ -15,30 +28,6 @@ import type { ContractDedicatedBlocks, DedicatedSectionKey } from './contract-de
 
 // ── Section renderers ─────────────────────────────────────────────────────────
 
-function renderHeader(b: ContractDedicatedBlocks): string {
-    return `
-<div style="width:100%;background:#1B3A5C;">
-  <div class="bar-inner" style="display:flex;justify-content:space-between;align-items:center;gap:16px;">
-    <div style="display:flex;align-items:center;gap:14px;">
-      ${renderLogo(b.header)}
-      <span style="color:#C9A84C;font-size:13px;font-weight:500;">${esc(b.header.website || 'www.twoja-strona.pl')}</span>
-    </div>
-    <div style="text-align:right;color:#fff;font-size:11px;line-height:1.8;">
-      <div>Nr umowy: <span style="color:#C9A84C;font-weight:600;">${esc(b.header.contractNumber)}</span></div>
-      <div>Data: ${blank(b.header.date, 'DD.MM.RRRR')}</div>
-    </div>
-  </div>
-</div>`
-}
-
-function renderTitle(b: ContractDedicatedBlocks): string {
-    return `
-<div class="titlebar" style="padding:34px 48px 0;">
-  <h1 style="text-align:center;color:#1B3A5C;font-size:22px;font-weight:700;margin:0;letter-spacing:.3px;line-height:1.35;">UMOWA O WYKONANIE DEDYKOWANEGO SYSTEMU INFORMATYCZNEGO</h1>
-  <p style="text-align:center;color:#475569;font-style:italic;font-size:13px;margin:12px 0 0;">zawarta dnia ${blank(b.header.date, 'DD.MM.RRRR')} w ${blank(b.header.city, 'MIEJSCOWOŚĆ')}</p>
-</div>`
-}
-
 function renderParties(b: ContractDedicatedBlocks, editorMode: boolean, activeSection?: string | null): string {
     const attr = sectionAttr('parties', editorMode, activeSection)
     const { contractor: c, client: cl } = b.parties
@@ -46,7 +35,7 @@ function renderParties(b: ContractDedicatedBlocks, editorMode: boolean, activeSe
         `<div style="margin-bottom:7px;"><span style="color:#475569;">${label}:</span> ${blank(val, ph)}</div>`
     return `
 <div${attr}>
-  <h2 style="color:#1B3A5C;font-size:14px;font-weight:700;margin:28px 0 14px;padding-bottom:6px;border-bottom:1px solid #E2E8F0;letter-spacing:.3px;">§ 1 — STRONY UMOWY</h2>
+  ${clauseHeading(b.sections, 'parties', 'STRONY UMOWY')}
   <div class="two-col">
     <div style="border:1px solid #E2E8F0;padding:20px;">
       <div style="font-size:11px;font-weight:700;letter-spacing:1px;color:#1B3A5C;text-transform:uppercase;margin-bottom:12px;">Wykonawca</div>
@@ -73,9 +62,9 @@ function renderSubject(b: ContractDedicatedBlocks, editorMode: boolean, activeSe
     const s = b.subject
     return `
 <div${attr}>
-  <h2 style="color:#1B3A5C;font-size:14px;font-weight:700;margin:28px 0 12px;padding-bottom:6px;border-bottom:1px solid #E2E8F0;letter-spacing:.3px;">§ 2 — PRZEDMIOT UMOWY</h2>
+  ${clauseHeading(b.sections, 'subject', 'PRZEDMIOT UMOWY')}
   <ol style="margin:0;padding-left:20px;font-size:13px;line-height:1.75;color:#0F172A;">
-    <li>Wykonawca zobowiązuje się do zaprojektowania i wykonania dedykowanego systemu informatycznego zgodnie z zakresem określonym w § 3 oraz Specyfikacją Techniczną stanowiącą Załącznik nr 1.</li>
+    <li>Wykonawca zobowiązuje się do zaprojektowania i wykonania dedykowanego systemu informatycznego zgodnie z zakresem określonym w ${clauseRef(b.sections, 'phases', 'niniejszej umowie')} oraz Specyfikacją Techniczną stanowiącą Załącznik nr 1.</li>
     <li>Nazwa systemu: ${blank(s.systemName, 'NAZWA SYSTEMU')}</li>
     <li>Cel systemu: ${blank(s.goal, 'np. system zarządzania zamówieniami / platforma B2B')}</li>
     <li>Technologia realizacji: ${blank(s.technology, 'np. React + Node.js / Laravel + Vue')}</li>
@@ -97,7 +86,7 @@ function renderPhases(b: ContractDedicatedBlocks, editorMode: boolean, activeSec
     const exclusionItems = b.phases.exclusions.map(e => `<li>${esc(e)}</li>`).join('')
     return `
 <div${attr}>
-  <h2 style="color:#1B3A5C;font-size:14px;font-weight:700;margin:28px 0 12px;padding-bottom:6px;border-bottom:1px solid #E2E8F0;letter-spacing:.3px;">§ 3 — ZAKRES PRAC I ETAPY</h2>
+  ${clauseHeading(b.sections, 'phases', 'ZAKRES PRAC I ETAPY')}
   <ol style="margin:0;padding-left:20px;font-size:13px;line-height:1.75;color:#0F172A;"><li>Realizacja przedmiotu umowy podzielona jest na następujące etapy:</li></ol>
   <div style="overflow-x:auto;margin:12px 0 4px;">
     <table style="font-size:12px;">
@@ -122,9 +111,9 @@ function renderSpec(b: ContractDedicatedBlocks, editorMode: boolean, activeSecti
     const attr = sectionAttr('spec', editorMode, activeSection)
     return `
 <div${attr}>
-  <h2 style="color:#1B3A5C;font-size:14px;font-weight:700;margin:28px 0 12px;padding-bottom:6px;border-bottom:1px solid #E2E8F0;letter-spacing:.3px;">§ 4 — SPECYFIKACJA TECHNICZNA</h2>
+  ${clauseHeading(b.sections, 'spec', 'SPECYFIKACJA TECHNICZNA')}
   <ol style="margin:0;padding-left:20px;font-size:13px;line-height:1.75;color:#0F172A;">
-    <li>Specyfikacja Techniczna zostanie przygotowana przez Wykonawcę w terminie określonym w § 3 ust. 1 (Etap 1) i przedłożona Zamawiającemu do zatwierdzenia.</li>
+    <li>Specyfikacja Techniczna zostanie przygotowana przez Wykonawcę w terminie określonym w ${clauseRef(b.sections, 'phases', 'harmonogramie', ' ust. 1')} (Etap 1) i przedłożona Zamawiającemu do zatwierdzenia.</li>
     <li>Zamawiający zobowiązuje się do weryfikacji i zatwierdzenia Specyfikacji Technicznej lub zgłoszenia uwag w terminie ${blank(b.spec.approvalDays, 'X')} dni roboczych od jej otrzymania.</li>
     <li>Zatwierdzona przez obie Strony Specyfikacja Techniczna stanowi Załącznik nr 1 do niniejszej umowy i jest jej integralną częścią.</li>
     <li>Zmiany w Specyfikacji Technicznej po jej zatwierdzeniu wymagają pisemnego aneksu do umowy i mogą wpłynąć na termin realizacji oraz wynagrodzenie.</li>
@@ -137,14 +126,14 @@ function renderObligations(b: ContractDedicatedBlocks, editorMode: boolean, acti
     const attr = sectionAttr('obligations', editorMode, activeSection)
     return `
 <div${attr}>
-  <h2 style="color:#1B3A5C;font-size:14px;font-weight:700;margin:28px 0 12px;padding-bottom:6px;border-bottom:1px solid #E2E8F0;letter-spacing:.3px;">§ 5 — OBOWIĄZKI ZAMAWIAJĄCEGO</h2>
+  ${clauseHeading(b.sections, 'obligations', 'OBOWIĄZKI ZAMAWIAJĄCEGO')}
   <ol style="margin:0;padding-left:20px;font-size:13px;line-height:1.75;color:#0F172A;">
     <li>Zamawiający zobowiązuje się do:
       <ol type="a" style="margin:6px 0 0;padding-left:20px;">
         <li>Aktywnego udziału w procesie zbierania wymagań — dostępności do konsultacji w terminie ${blank(b.obligations.availabilityDays, 'X')} dni roboczych od wezwania</li>
         <li>Dostarczenia niezbędnych materiałów (logotyp, treści, dane) w terminach uzgodnionych z Wykonawcą</li>
         <li>Terminowego zatwierdzania deliverables każdego etapu</li>
-        <li>Zapewnienia środowiska serwerowego przed Etapem 6 — zgodnie ze specyfikacją wymagań technicznych</li>
+        <li>Zapewnienia środowiska serwerowego przed etapem wdrożenia — zgodnie ze specyfikacją wymagań technicznych</li>
         <li>Wyznaczenia osoby odpowiedzialnej za kontakt z Wykonawcą</li>
         <li>Udzielania odpowiedzi na pytania Wykonawcy w terminie ${blank(b.obligations.responseDays, 'X')} dni roboczych</li>
       </ol>
@@ -156,14 +145,15 @@ function renderObligations(b: ContractDedicatedBlocks, editorMode: boolean, acti
 
 function renderTimeline(b: ContractDedicatedBlocks, editorMode: boolean, activeSection?: string | null): string {
     const attr = sectionAttr('timeline', editorMode, activeSection)
+    const obligationsRef = clauseRef(b.sections, 'obligations', '')
     return `
 <div${attr}>
-  <h2 style="color:#1B3A5C;font-size:14px;font-weight:700;margin:28px 0 12px;padding-bottom:6px;border-bottom:1px solid #E2E8F0;letter-spacing:.3px;">§ 6 — TERMINY REALIZACJI</h2>
+  ${clauseHeading(b.sections, 'timeline', 'TERMINY REALIZACJI')}
   <ol style="margin:0;padding-left:20px;font-size:13px;line-height:1.75;color:#0F172A;">
     <li>Termin rozpoczęcia prac: ${blank(b.timeline.startDate, 'DATA')} lub w ciągu ${blank(b.timeline.startDays, 'X')} dni od podpisania umowy i zaksięgowania zaliczki.</li>
     <li>Termin zakończenia i odbioru końcowego: ${blank(b.timeline.endDate, 'DATA')}</li>
-    <li>Szczegółowe terminy etapów określone są w § 3 ust. 1.</li>
-    <li>Termin może ulec zmianie w przypadku: niedopełnienia obowiązków przez Zamawiającego (§ 5), zmian zakresu wymagających aneksu lub działania siły wyższej.</li>
+    <li>Szczegółowe terminy etapów określone są w ${clauseRef(b.sections, 'phases', 'harmonogramie', ' ust. 1')}.</li>
+    <li>Termin może ulec zmianie w przypadku: niedopełnienia obowiązków przez Zamawiającego${obligationsRef && ` (${obligationsRef})`}, zmian zakresu wymagających aneksu lub działania siły wyższej.</li>
     <li>O każdym przesunięciu terminu Wykonawca poinformuje Zamawiającego niezwłocznie w formie pisemnej.</li>
   </ol>
 </div>`
@@ -171,18 +161,19 @@ function renderTimeline(b: ContractDedicatedBlocks, editorMode: boolean, activeS
 
 function renderPayment(b: ContractDedicatedBlocks, editorMode: boolean, activeSection?: string | null): string {
     const attr = sectionAttr('payment', editorMode, activeSection)
-    const rows = b.payment.payments.map(p => `
+    const amounts = instalmentFields(b.payment.payments, b.payment.totalNet)
+    const rows = b.payment.payments.map((p, i) => `
     <tr style="border-bottom:1px solid #E2E8F0;">
       <td style="padding:9px 10px;font-weight:600;">${esc(p.name)}</td>
       <td style="padding:9px 10px;">${esc(p.condition)}</td>
-      <td style="padding:9px 10px;">${blank(p.amount, 'KWOTA')} zł</td>
+      <td style="padding:9px 10px;">${amounts[i]}</td>
       <td style="padding:9px 10px;">${blank(p.percent, 'X')}%</td>
     </tr>`).join('')
     return `
 <div${attr}>
-  <h2 style="color:#1B3A5C;font-size:14px;font-weight:700;margin:28px 0 12px;padding-bottom:6px;border-bottom:1px solid #E2E8F0;letter-spacing:.3px;">§ 7 — WYNAGRODZENIE I PŁATNOŚCI</h2>
+  ${clauseHeading(b.sections, 'payment', 'WYNAGRODZENIE I PŁATNOŚCI')}
   <ol style="margin:0;padding-left:20px;font-size:13px;line-height:1.75;color:#0F172A;">
-    <li>Wynagrodzenie za wykonanie przedmiotu umowy wynosi: ${blank(b.payment.totalNet, 'KWOTA')} zł netto (słownie: ${blank(b.payment.totalWords, 'SŁOWNIE')}) + VAT ${blank(b.payment.vatRate, '23% / zwolniony')}.</li>
+    <li>Wynagrodzenie za wykonanie przedmiotu umowy wynosi: <strong>${amountField(b.payment.totalNet)} netto</strong>${totalWordsClause(b.payment.totalNet, b.payment.totalWords, editorMode)} ${vatClause(b.payment.vatRate)}.</li>
     <li>Wynagrodzenie płatne jest etapami, po zatwierdzeniu deliverable każdego etapu:</li>
   </ol>
   <div style="overflow-x:auto;margin:12px 0 4px;">
@@ -197,7 +188,7 @@ function renderPayment(b: ContractDedicatedBlocks, editorMode: boolean, activeSe
     </table>
   </div>
   <ol start="3" style="margin:12px 0 0;padding-left:20px;font-size:13px;line-height:1.75;color:#0F172A;">
-    <li>Płatności przelewem na konto: ${blank(b.payment.accountNumber, 'NUMER KONTA')}</li>
+    <li>Płatności przelewem na konto: <span class="nowrap">${blank(b.payment.accountNumber, 'NUMER KONTA')}</span></li>
     <li>Termin płatności faktury: ${blank(b.payment.paymentDays, 'X')} dni od wystawienia.</li>
     <li>Uruchomienie systemu na środowisku produkcyjnym nastąpi po zaksięgowaniu pełnego wynagrodzenia.</li>
     <li>W przypadku opóźnienia w płatności Wykonawca ma prawo do naliczania odsetek ustawowych i wstrzymania prac.</li>
@@ -209,13 +200,13 @@ function renderScopeCreep(b: ContractDedicatedBlocks, editorMode: boolean, activ
     const attr = sectionAttr('scopeCreep', editorMode, activeSection)
     return `
 <div${attr}>
-  <h2 style="color:#1B3A5C;font-size:14px;font-weight:700;margin:28px 0 12px;padding-bottom:6px;border-bottom:1px solid #E2E8F0;letter-spacing:.3px;">§ 8 — ZMIANY ZAKRESU (SCOPE CREEP)</h2>
+  ${clauseHeading(b.sections, 'scopeCreep', 'ZMIANY ZAKRESU (SCOPE CREEP)')}
   <ol style="margin:0;padding-left:20px;font-size:13px;line-height:1.75;color:#0F172A;">
     <li>Wszelkie zmiany zakresu systemu wykraczające poza zatwierdzoną Specyfikację Techniczną wymagają pisemnego aneksu do umowy, podpisanego przez obie Strony.</li>
     <li>Wykonawca wyceni każdą zmianę zakresu w terminie ${blank(b.scopeCreep.evaluationDays, 'X')} dni roboczych od jej zgłoszenia.</li>
     <li>Aneks określa: opis zmiany, wpływ na harmonogram, dodatkowe wynagrodzenie.</li>
     <li>Prace związane ze zmianą zakresu rozpoczną się dopiero po podpisaniu aneksu i — jeśli dotyczy — zaksięgowaniu zaliczki na poczet dodatkowego wynagrodzenia.</li>
-    <li>Drobne zmiany nieprzekraczające łącznie ${blank(b.scopeCreep.freeHoursLimit, 'X')} godzin pracy realizowane są bez aneksu, w ramach wynagrodzenia z § 7.</li>
+    <li>Drobne zmiany nieprzekraczające łącznie ${blank(b.scopeCreep.freeHoursLimit, 'X')} godzin pracy realizowane są bez aneksu, w ramach wynagrodzenia z ${clauseRef(b.sections, 'payment', 'niniejszej umowy')}.</li>
   </ol>
 </div>`
 }
@@ -224,7 +215,7 @@ function renderAcceptance(b: ContractDedicatedBlocks, editorMode: boolean, activ
     const attr = sectionAttr('acceptance', editorMode, activeSection)
     return `
 <div${attr}>
-  <h2 style="color:#1B3A5C;font-size:14px;font-weight:700;margin:28px 0 12px;padding-bottom:6px;border-bottom:1px solid #E2E8F0;letter-spacing:.3px;">§ 9 — ODBIORY ETAPOWE I ODBIÓR KOŃCOWY</h2>
+  ${clauseHeading(b.sections, 'acceptance', 'ODBIORY ETAPOWE I ODBIÓR KOŃCOWY')}
   <ol style="margin:0;padding-left:20px;font-size:13px;line-height:1.75;color:#0F172A;">
     <li>Po zakończeniu każdego etapu Wykonawca powiadomi Zamawiającego o gotowości deliverable do odbioru.</li>
     <li>Zamawiający zobowiązuje się do weryfikacji i zgłoszenia uwag w terminie ${blank(b.acceptance.reviewDays, 'X')} dni roboczych od powiadomienia.</li>
@@ -236,7 +227,7 @@ function renderAcceptance(b: ContractDedicatedBlocks, editorMode: boolean, activ
         <li>Przekaże repozytorium Git z pełnym kodem źródłowym</li>
         <li>Przekaże dokumentację techniczną i użytkową</li>
         <li>Przekaże wszystkie dane dostępowe (serwer, baza danych, panel admina)</li>
-        <li>Przeprowadzi szkolenie użytkowników — ${blank(b.acceptance.trainingHours, 'X')} godzin</li>
+        <li>Przeprowadzi szkolenie użytkowników — ${blank(b.acceptance.trainingHours, 'X')} ${countForm(b.acceptance.trainingHours, HOURS)}</li>
       </ol>
     </li>
   </ol>
@@ -247,11 +238,11 @@ function renderInfrastructure(b: ContractDedicatedBlocks, editorMode: boolean, a
     const attr = sectionAttr('infrastructure', editorMode, activeSection)
     return `
 <div${attr}>
-  <h2 style="color:#1B3A5C;font-size:14px;font-weight:700;margin:28px 0 12px;padding-bottom:6px;border-bottom:1px solid #E2E8F0;letter-spacing:.3px;">§ 10 — INFRASTRUKTURA I ŚRODOWISKA</h2>
+  ${clauseHeading(b.sections, 'infrastructure', 'INFRASTRUKTURA I ŚRODOWISKA')}
   <ol style="margin:0;padding-left:20px;font-size:13px;line-height:1.75;color:#0F172A;">
     <li>Wykonawca zapewni środowisko stagingowe na czas realizacji projektu.</li>
     <li>Środowisko produkcyjne zapewnia ${blank(b.infrastructure.productionProvider, 'Wykonawca / Zamawiający')} zgodnie z wymaganiami technicznymi określonymi w Specyfikacji Technicznej.</li>
-    <li>Zamawiający zobowiązuje się do zapewnienia serwera spełniającego wymagania techniczne przed Etapem 6 i przekazania Wykonawcy niezbędnych danych dostępowych.</li>
+    <li>Zamawiający zobowiązuje się do zapewnienia serwera spełniającego wymagania techniczne przed etapem wdrożenia i przekazania Wykonawcy niezbędnych danych dostępowych.</li>
     <li>Koszty licencji na oprogramowanie zewnętrzne, API i usługi chmurowe po dacie odbioru ponosi Zamawiający.</li>
   </ol>
 </div>`
@@ -261,7 +252,7 @@ function renderGdpr(b: ContractDedicatedBlocks, editorMode: boolean, activeSecti
     const attr = sectionAttr('gdpr', editorMode, activeSection)
     return `
 <div${attr}>
-  <h2 style="color:#1B3A5C;font-size:14px;font-weight:700;margin:28px 0 12px;padding-bottom:6px;border-bottom:1px solid #E2E8F0;letter-spacing:.3px;">§ 11 — DANE OSOBOWE I RODO</h2>
+  ${clauseHeading(b.sections, 'gdpr', 'DANE OSOBOWE I RODO')}
   <ol style="margin:0;padding-left:20px;font-size:13px;line-height:1.75;color:#0F172A;">
     <li>Administratorem danych osobowych przetwarzanych w systemie jest Zamawiający.</li>
     <li>Zamawiający odpowiada za wdrożenie odpowiednich środków ochrony danych osobowych zgodnie z RODO.</li>
@@ -275,7 +266,7 @@ function renderCopyright(b: ContractDedicatedBlocks, editorMode: boolean, active
     const attr = sectionAttr('copyright', editorMode, activeSection)
     return `
 <div${attr}>
-  <h2 style="color:#1B3A5C;font-size:14px;font-weight:700;margin:28px 0 12px;padding-bottom:6px;border-bottom:1px solid #E2E8F0;letter-spacing:.3px;">§ 12 — PRAWA AUTORSKIE</h2>
+  ${clauseHeading(b.sections, 'copyright', 'PRAWA AUTORSKIE')}
   <ol style="margin:0;padding-left:20px;font-size:13px;line-height:1.75;color:#0F172A;">
     <li>Z chwilą zaksięgowania pełnego wynagrodzenia Wykonawca przenosi na Zamawiającego autorskie prawa majątkowe do wykonanego systemu, w tym do kodu źródłowego, projektu graficznego i dokumentacji, na polach eksploatacji: utrwalanie, zwielokrotnianie, modyfikowanie, rozpowszechnianie, publiczne udostępnianie.</li>
     <li>Przeniesienie praw nie obejmuje elementów objętych licencjami osób trzecich (biblioteki open-source, frameworki, komponenty zewnętrzne).</li>
@@ -290,10 +281,10 @@ function renderConfidentiality(b: ContractDedicatedBlocks, editorMode: boolean, 
     const attr = sectionAttr('confidentiality', editorMode, activeSection)
     return `
 <div${attr}>
-  <h2 style="color:#1B3A5C;font-size:14px;font-weight:700;margin:28px 0 12px;padding-bottom:6px;border-bottom:1px solid #E2E8F0;letter-spacing:.3px;">§ 13 — POUFNOŚĆ</h2>
+  ${clauseHeading(b.sections, 'confidentiality', 'POUFNOŚĆ')}
   <ol style="margin:0;padding-left:20px;font-size:13px;line-height:1.75;color:#0F172A;">
     <li>Strony zobowiązują się do zachowania poufności wszelkich informacji uzyskanych w trakcie realizacji umowy, w szczególności dotyczących procesów biznesowych, danych klientów i architektury systemu.</li>
-    <li>Obowiązek poufności obowiązuje przez czas umowy oraz ${blank(b.confidentiality.years, 'X')} lata po jej zakończeniu.</li>
+    <li>Obowiązek poufności obowiązuje przez czas umowy oraz ${blank(b.confidentiality.years, 'X')} ${countForm(b.confidentiality.years, YEARS)} po jej zakończeniu.</li>
   </ol>
 </div>`
 }
@@ -302,7 +293,7 @@ function renderWarranty(b: ContractDedicatedBlocks, editorMode: boolean, activeS
     const attr = sectionAttr('warranty', editorMode, activeSection)
     return `
 <div${attr}>
-  <h2 style="color:#1B3A5C;font-size:14px;font-weight:700;margin:28px 0 12px;padding-bottom:6px;border-bottom:1px solid #E2E8F0;letter-spacing:.3px;">§ 14 — ODPOWIEDZIALNOŚĆ I GWARANCJA</h2>
+  ${clauseHeading(b.sections, 'warranty', 'ODPOWIEDZIALNOŚĆ I GWARANCJA')}
   <ol style="margin:0;padding-left:20px;font-size:13px;line-height:1.75;color:#0F172A;">
     <li>Wykonawca gwarantuje że system będzie działać zgodnie z zatwierdzoną Specyfikacją Techniczną.</li>
     <li>Wykonawca udziela gwarancji na okres ${blank(b.warranty.months, 'X')} miesięcy od odbioru końcowego.</li>
@@ -315,7 +306,7 @@ function renderWarranty(b: ContractDedicatedBlocks, editorMode: boolean, activeS
         <li>Nieprawidłowego użytkowania systemu</li>
       </ol>
     </li>
-    <li>Łączna odpowiedzialność Wykonawcy ograniczona jest do wysokości wynagrodzenia z § 7.</li>
+    <li>Łączna odpowiedzialność Wykonawcy ograniczona jest do wysokości wynagrodzenia z ${clauseRef(b.sections, 'payment', 'niniejszej umowy')}.</li>
   </ol>
 </div>`
 }
@@ -324,7 +315,7 @@ function renderTermination(b: ContractDedicatedBlocks, editorMode: boolean, acti
     const attr = sectionAttr('termination', editorMode, activeSection)
     return `
 <div${attr}>
-  <h2 style="color:#1B3A5C;font-size:14px;font-weight:700;margin:28px 0 12px;padding-bottom:6px;border-bottom:1px solid #E2E8F0;letter-spacing:.3px;">§ 15 — ROZWIĄZANIE UMOWY</h2>
+  ${clauseHeading(b.sections, 'termination', 'ROZWIĄZANIE UMOWY')}
   <ol style="margin:0;padding-left:20px;font-size:13px;line-height:1.75;color:#0F172A;">
     <li>Każda ze Stron może rozwiązać umowę za ${blank(b.termination.noticeDays, 'X')}-dniowym pisemnym wypowiedzeniem.</li>
     <li>Rozwiązanie przez Zamawiającego z przyczyn niezależnych od Wykonawcy: Zamawiający zapłaci za prace wykonane do dnia rozwiązania proporcjonalnie do postępu, lecz nie mniej niż suma wpłaconych zaliczek.</li>
@@ -338,7 +329,7 @@ function renderGeneral(b: ContractDedicatedBlocks, editorMode: boolean, activeSe
     const attr = sectionAttr('general', editorMode, activeSection)
     return `
 <div${attr}>
-  <h2 style="color:#1B3A5C;font-size:14px;font-weight:700;margin:28px 0 12px;padding-bottom:6px;border-bottom:1px solid #E2E8F0;letter-spacing:.3px;">§ 16 — POSTANOWIENIA KOŃCOWE</h2>
+  ${clauseHeading(b.sections, 'general', 'POSTANOWIENIA KOŃCOWE')}
   <ol style="margin:0;padding-left:20px;font-size:13px;line-height:1.75;color:#0F172A;">
     <li>W sprawach nieuregulowanych stosuje się Kodeks Cywilny.</li>
     <li>Zmiany umowy wymagają formy pisemnej pod rygorem nieważności.</li>
@@ -349,32 +340,8 @@ function renderGeneral(b: ContractDedicatedBlocks, editorMode: boolean, activeSe
 </div>`
 }
 
-function renderSignatures(b: ContractDedicatedBlocks, editorMode: boolean, activeSection?: string | null): string {
-    const attr = sectionAttr('signatures', editorMode, activeSection)
-    return `
-<div${attr}>
-  <div style="border-top:1px solid #E2E8F0;margin-top:40px;padding-top:36px;">
-    <div class="two-col" style="gap:48px;text-align:center;">
-      <div>
-        <div style="font-size:11px;font-weight:700;letter-spacing:1px;color:#1B3A5C;text-transform:uppercase;margin-bottom:48px;">Wykonawca</div>
-        <div style="border-bottom:1px solid #0F172A;width:200px;margin:0 auto;"></div>
-        <div style="margin-top:8px;font-size:12px;">${blank(b.signatures.contractorName, 'IMIĘ NAZWISKO')}</div>
-        <div style="margin-top:4px;font-size:11px;color:#475569;">${blank(b.signatures.contractorDate, 'DATA')}</div>
-      </div>
-      <div>
-        <div style="font-size:11px;font-weight:700;letter-spacing:1px;color:#1B3A5C;text-transform:uppercase;margin-bottom:48px;">Zamawiający</div>
-        <div style="border-bottom:1px solid #0F172A;width:200px;margin:0 auto;"></div>
-        <div style="margin-top:8px;font-size:12px;">${blank(b.signatures.clientName, 'IMIĘ NAZWISKO')}</div>
-        <div style="margin-top:4px;font-size:11px;color:#475569;">${blank(b.signatures.clientDate, 'DATA')}</div>
-      </div>
-    </div>
-    ${b.signatures.footerNote ? `<p style="text-align:center;font-size:11px;color:#475569;margin:24px auto 0;max-width:560px;line-height:1.6;">${esc(b.signatures.footerNote)}</p>` : ''}
-  </div>
-</div>`
-}
-
 function renderSection(
-    key: DedicatedSectionKey | 'header' | 'signatures',
+    key: DedicatedSectionKey,
     b: ContractDedicatedBlocks,
     editorMode: boolean,
     activeSection?: string | null,
@@ -413,6 +380,17 @@ export function buildContractDedicatedHtml(
         ? ` data-sq-section="header" style="cursor:pointer;"` : ''
     const signaturesAttr = sectionAttr('signatures', editorMode, activeSection)
 
+    const { contractor, client } = b.parties
+    const header = renderNavyHeader(b.header, {
+        title: 'UMOWA O WYKONANIE DEDYKOWANEGO SYSTEMU INFORMATYCZNEGO',
+        companyName: contractor.name,
+        editorMode,
+    })
+    const signatures = renderNavySignatures([
+        { role: 'Wykonawca', name: b.signatures.contractorName || contractor.name, date: b.signatures.contractorDate },
+        { role: 'Zamawiający', name: b.signatures.clientName || client.name, date: b.signatures.clientDate },
+    ], b.signatures.footerNote)
+
     const sectionsHtml = b.sections
         .map(key => withPageBreakAfter(
             renderSection(key, b, editorMode, activeSection),
@@ -422,17 +400,14 @@ export function buildContractDedicatedHtml(
 
     return buildHtmlDocument({
         title: 'Umowa IT — System dedykowany',
-        css: buildNavyContractCss(editorMode, zoom),
+        css: buildNavyContractCss({ editorMode, zoom, contractNumber: b.header.contractNumber }),
         body: `<div class="doc">
-  ${withPageBreakAfter(`<div${headerAttr}>${renderHeader(b)}${renderTitle(b)}</div>`, b.pageBreakAfter.includes('header'))}
+  ${withPageBreakAfter(`<div${headerAttr}>${header}</div>`, b.pageBreakAfter.includes('header'))}
   <div class="content" style="padding:24px 48px 40px;">
     ${sectionsHtml}
-    <div${signaturesAttr}>${renderSignatures(b, false)}</div>
+    <div${signaturesAttr}>${signatures}</div>
   </div>
-  <div style="background:#F8FAFC;border-top:1px solid #E2E8F0;padding:16px 48px;text-align:center;">
-    <div style="color:#475569;font-size:11px;line-height:1.7;">${esc(b.parties.contractor.name || 'NAZWA WYKONAWCY')} · ${esc(b.parties.contractor.email || 'EMAIL')} · ${esc(b.header.website || 'www.twoja-strona.pl')}</div>
-    <div style="color:#475569;font-size:11px;margin-top:4px;">Nr umowy: ${esc(b.header.contractNumber)}</div>
-  </div>
+  ${renderNavyFooter(b.header, [contractor.name, contractor.email])}
 </div>
 ${editorMode ? NAVY_CONTRACT_EDITOR_SCRIPT : ''}`,
     })

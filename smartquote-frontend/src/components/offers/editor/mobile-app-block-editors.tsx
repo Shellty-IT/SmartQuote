@@ -472,13 +472,13 @@ export function PricingEditor({
             <Field label="Razem netto (zł)"><TextInput value={b.totalNet} onChange={v => set({ totalNet: v })} /></Field>
             <Field label="Całkowity czas (tygodnie)"><TextInput value={b.totalWeeks} onChange={v => set({ totalWeeks: v })} /></Field>
             <NumberInput label="VAT (%)" value={b.vat ?? 23} onChange={v => set({ vat: v })} />
-            <Field label="Cena końcowa (priceOverride, puste = auto)">
+            <Field label="Cena końcowa netto (puste = suma z pozycji oferty)">
                 <input
                     type="number"
                     className="w-full rounded border border-input bg-background px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-ring"
                     value={b.priceOverride ?? ''}
                     onChange={e => set({ priceOverride: e.target.value === '' ? null : Number(e.target.value) })}
-                    placeholder="Zostaw puste = z items"
+                    placeholder="np. 45000"
                 />
             </Field>
             <SectionHeader title="Fazy wyceny" />

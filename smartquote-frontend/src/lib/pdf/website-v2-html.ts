@@ -4,8 +4,15 @@
 
 import { buildHtmlDocument, escapeHtml as esc, safeHref, safeImageSrc } from './html-shell'
 import { checkIcon } from './icons'
-import { withPageBreakAfter } from './section-layout'
-import { mergeWebsiteV2WithDefaults, type WebsiteV2Blocks, type WebsiteV2SectionKey } from './website-v2-blocks'
+import { sectionNumber, withPageBreakAfter } from './section-layout'
+import { formatDate, resolveValidUntil } from './document-date'
+import { formatMoney, priceTypeLabel, splitByPercent, splitPrice, vatLabel, PRICE_ON_REQUEST } from './money'
+import { externalHref, filledOr, websiteLabel } from './offer-summary'
+import { buildDefaultWebsiteV2Blocks, mergeWebsiteV2WithDefaults, type WebsiteV2Blocks, type WebsiteV2SectionKey } from './website-v2-blocks'
+
+const DEFAULTS = buildDefaultWebsiteV2Blocks()
+const SAMPLE_WORK_NAME = DEFAULTS.portfolio.works[0].name
+const SAMPLE_TESTIMONIALS = new Set(DEFAULTS.portfolio.testimonials.map(t => t.text))
 
 // ── Offer data interface ──────────────────────────────────────────────────────
 
@@ -16,6 +23,7 @@ export interface WebsiteV2OfferData {
     currency: string
     paymentDays: number
     createdAt: string
+    validUntil?: string | null
     client: { name: string; company: string | null }
     user: {
         name: string | null
@@ -51,20 +59,6 @@ function isUsableImageUrl(url: string | null | undefined): boolean {
         // Relative path or malformed — keep it, the browser will resolve or fail gracefully.
         return true
     }
-}
-
-function formatDate(iso: string): string {
-    try {
-        return new Date(iso).toLocaleDateString('pl-PL', { day: '2-digit', month: '2-digit', year: 'numeric' })
-    } catch { return iso }
-}
-
-function addDays(iso: string, days: number): string {
-    try {
-        const d = new Date(iso)
-        d.setDate(d.getDate() + days)
-        return d.toLocaleDateString('pl-PL', { day: '2-digit', month: '2-digit', year: 'numeric' })
-    } catch { return iso }
 }
 
 function ph(text: string): string {
@@ -142,7 +136,7 @@ a { color: inherit; text-decoration: none; }
 
 @media (max-width: 768px) {
   .inner { padding: 48px 22px !important; }
-  .cover-grid, .tech-secondary, .checklist-grid, .footer-grid, .price-wrap, .about-layout, .work-grid, .faq-grid, .costs-grid { grid-template-columns: 1fr !important; }
+  .cover-grid, .tech-secondary, .checklist-grid, .footer-grid, .price-wrap, .about-layout, .work-grid, .testimonial-grid, .faq-grid, .costs-grid { grid-template-columns: 1fr !important; }
   .cover-top { flex-direction: column !important; align-items: flex-start !important; gap: 16px !important; }
   .stepper { flex-direction: column !important; gap: 36px !important; }
   .stepper-line { display: none !important; }
@@ -157,6 +151,7 @@ a { color: inherit; text-decoration: none; }
   .inner { width:100% !important; max-width:100% !important; padding:36px 44px !important; }
   /* Cap large headings so stress-length text doesn't consume an entire page */
   .inner h2 { font-size: 26px !important; line-height: 1.35 !important; margin-bottom: 22px !important; }
+  .inner h2, .inner h2 + p { break-after:avoid-page !important; }
   /* Plain block flow, not a grid: a fragmented grid container can start on one
      page and push its first row onto the next, which left the pricing heading
      alone on an otherwise empty page. As blocks, the heading + card unit
@@ -168,6 +163,11 @@ a { color: inherit; text-decoration: none; }
   .price-aside { display:grid !important; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px !important; margin-top:32px !important; width:100% !important; }
   .price-aside > div { padding:14px !important; align-items:flex-start !important; }
   .price-aside span { min-width:0 !important; overflow-wrap:anywhere !important; }
+  .dot-grid .inner { box-sizing:border-box; min-height:100vh; display:flex; flex-direction:column; }
+  .cover-grid { width:100%; margin:auto 0 !important; }
+  .faq-grid, .checklist-grid { display:flex !important; flex-wrap:wrap; }
+  .faq-grid > div { box-sizing:border-box; width:calc(50% - 10px); }
+  .checklist-grid > div { box-sizing:border-box; width:calc(50% - 24px); }
   .work-grid > div, .faq-grid > div, .costs-grid > div, .checklist-grid > div { break-inside: avoid; }
   footer { break-inside:avoid-page !important; page-break-inside:avoid !important; }
   footer .inner { padding:28px 44px 20px !important; }
@@ -185,12 +185,12 @@ function renderCover(data: WebsiteV2OfferData, blocks: WebsiteV2Blocks, editorMo
     const lightLogo = safeImageSrc(ci?.logoLight || ci?.logo)
     const logoHtml = lightLogo
         ? `<img src="${lightLogo}" alt="logo" style="max-width:196px; max-height:78px; object-fit:contain;" />`
-        : `<div style="width:196px; height:78px; border:1.5px dashed #BFDBFE; border-radius:10px; display:flex; align-items:center; justify-content:center; font-weight:700; letter-spacing:2px; color:#94A3B8; font-size:13px; background:rgba(255,255,255,0.7);">LOGO</div>`
-    const companyWebsiteHref = safeHref(ci?.website)
-    const website = companyWebsiteHref ? `<a href="${companyWebsiteHref}" style="color:#2563EB; font-weight:600; font-size:14px;">${esc(ci!.website!.replace(/^https?:\/\//, ''))}</a>` : ''
+        : `<div style="font-size:22px; font-weight:700; color:#1E293B;">${esc(ci?.name ?? '')}</div>`
+    const companyWebsite = ci?.website ?? ''
+    const website = companyWebsite ? `<a href="${externalHref(companyWebsite)}" style="color:#2563EB; font-weight:600; font-size:14px;">${esc(websiteLabel(companyWebsite))}</a>` : ''
     const priceText = c.priceOverride != null && c.priceOverride > 0
-        ? `${c.priceOverride.toLocaleString('pl-PL')} zł ${c.priceType === 'net' ? 'netto' : 'brutto'}`
-        : 'do wyceny'
+        ? `${formatMoney(c.priceOverride, data.currency)} ${priceTypeLabel(c.priceType)}`
+        : PRICE_ON_REQUEST
 
     const inner = `
   <section class="dot-grid pdf-full-bleed" style="position:relative; background:#FFFFFF; background-image:radial-gradient(#DBEAFE 1.4px, transparent 1.4px); background-size:26px 26px;">
@@ -265,7 +265,7 @@ function renderCover(data: WebsiteV2OfferData, blocks: WebsiteV2Blocks, editorMo
     return editorWrap('cover', inner, 'Okładka', editorMode)
 }
 
-function renderProblem(blocks: WebsiteV2Blocks, editorMode: boolean): string {
+function renderProblem(blocks: WebsiteV2Blocks, editorMode: boolean, sectionNum: number): string {
     const b = blocks.problem
     if (!b.enabled) return ''
     const inner = `
@@ -281,16 +281,18 @@ function renderProblem(blocks: WebsiteV2Blocks, editorMode: boolean): string {
       </div>
       <p style="text-align:center; margin:44px 0 0; font-size:26px; font-weight:700; color:#2563EB; letter-spacing:-0.5px;">${esc(b.punchline)}</p>
     </div>
-    ${secnum('02')}
+    ${secnum(sectionNumber(sectionNum))}
   </section>`
     return editorWrap('problem', inner, 'Problem', editorMode)
 }
 
-function renderAbout(data: WebsiteV2OfferData, blocks: WebsiteV2Blocks, editorMode: boolean): string {
+function renderAbout(data: WebsiteV2OfferData, blocks: WebsiteV2Blocks, editorMode: boolean, sectionNum: number): string {
     const b = blocks.about
     if (!b.enabled) return ''
     const avatarSrc = safeImageSrc(data.user.avatar)
-    const logoHtml = avatarSrc
+    const showPhoto = Boolean(avatarSrc) || editorMode
+    const name = filledOr(b.name, DEFAULTS.about.name, data.user.name)
+    const photoHtml = avatarSrc
         ? `<img src="${avatarSrc}" alt="Zdjęcie wykonawcy" style="width:220px; height:220px; object-fit:cover; border-radius:16px;" />`
         : `<div style="width:220px; height:220px; background:repeating-linear-gradient(45deg,#EFF6FF,#EFF6FF 11px,#F8FAFC 11px,#F8FAFC 22px); border:1px dashed #BFDBFE; border-radius:16px; display:flex; align-items:center; justify-content:center; color:#94A3B8; font-size:13px; text-align:center;">zdjęcie<br>wykonawcy</div>`
     const inner = `
@@ -298,10 +300,10 @@ function renderAbout(data: WebsiteV2OfferData, blocks: WebsiteV2Blocks, editorMo
     <div class="inner" style="max-width:1080px; margin:0 auto; padding:80px 48px; position:relative; z-index:1;">
       <div class="pdf-keep">
       <h2 style="margin:0 0 40px; font-size:40px; font-weight:700; letter-spacing:-1px; color:#1E293B;">${esc(b.title)}</h2>
-      <div class="about-layout" style="display:grid; grid-template-columns:220px minmax(0,1fr); gap:44px; align-items:center;">
-        ${logoHtml}
+      <div class="about-layout" style="display:grid; grid-template-columns:${showPhoto ? '220px ' : ''}minmax(0,1fr); gap:44px; align-items:center;">
+        ${showPhoto ? photoHtml : ''}
         <div>
-          <div style="font-size:22px; font-weight:700; color:#1E293B;">${esc(b.name)}</div>
+          <div style="font-size:22px; font-weight:700; color:#1E293B;">${esc(name)}</div>
           <div style="color:#2563EB; font-weight:600; font-size:14px; margin:4px 0 16px;">${esc(b.role)}</div>
           <p style="margin:0 0 24px; font-size:17px; color:#64748B; max-width:560px;">${esc(b.bio)}</p>
           <div style="display:flex; flex-wrap:wrap; gap:14px;">
@@ -315,12 +317,12 @@ function renderAbout(data: WebsiteV2OfferData, blocks: WebsiteV2Blocks, editorMo
       </div>
       </div>
     </div>
-    ${secnum('03')}
+    ${secnum(sectionNumber(sectionNum))}
   </section>`
     return editorWrap('about', inner, 'O mnie', editorMode)
 }
 
-function renderFeatures(blocks: WebsiteV2Blocks, editorMode: boolean): string {
+function renderFeatures(blocks: WebsiteV2Blocks, editorMode: boolean, sectionNum: number): string {
     const b = blocks.features
     if (!b.enabled) return ''
     const inner = `
@@ -346,7 +348,7 @@ function renderFeatures(blocks: WebsiteV2Blocks, editorMode: boolean): string {
         </div>
       </div>` : ''}
     </div>
-    ${secnum('04')}
+    ${secnum(sectionNumber(sectionNum))}
   </section>`
     return editorWrap('features', inner, 'Co zawiera strona', editorMode)
 }
@@ -354,29 +356,33 @@ function renderFeatures(blocks: WebsiteV2Blocks, editorMode: boolean): string {
 function renderPortfolio(blocks: WebsiteV2Blocks, editorMode: boolean, sectionNum: number): string {
     const b = blocks.portfolio
     if (!b.enabled) return ''
+    const works = b.works.filter(w => editorMode
+        || filledOr(w.name, SAMPLE_WORK_NAME) || externalHref(w.url) || isUsableImageUrl(w.imageUrl))
+    const testimonials = b.testimonials.filter(t => editorMode || !SAMPLE_TESTIMONIALS.has(t.text))
+    if (!works.length && !testimonials.length) return ''
     const inner = `
   <section style="position:relative; background:#FFFFFF; overflow:hidden;">
     <div class="inner" style="max-width:1080px; margin:0 auto; padding:80px 48px; position:relative; z-index:1;">
       <h2 style="margin:0 0 8px; font-size:40px; font-weight:700; letter-spacing:-1px; color:#1E293B;">${esc(b.title)}</h2>
       <p style="margin:0 0 36px; font-size:17px; color:#64748B;">${esc(b.subtitle)}</p>
-      <div class="work-grid" style="display:grid; grid-template-columns:repeat(3,1fr); gap:24px;">
-        ${b.works.map(w => `
+      ${works.length ? `<div class="work-grid" style="display:grid; grid-template-columns:repeat(3,1fr); gap:24px;">
+        ${works.map(w => `
         <div style="border:1px solid #E2E8F0; border-radius:12px; overflow:hidden; box-shadow:0 4px 24px rgba(37,99,235,0.08);">
           ${isUsableImageUrl(w.imageUrl) && safeImageSrc(w.imageUrl)
             ? `<img src="${safeImageSrc(w.imageUrl)}" alt="${esc(w.name)}" onerror="this.style.display='none'" style="display:block;width:100%;height:180px;object-fit:cover;border-bottom:1px solid #E2E8F0;" />`
-            : `<div style="height:180px; background:repeating-linear-gradient(45deg,#EFF6FF,#EFF6FF 11px,#F8FAFC 11px,#F8FAFC 22px); border-bottom:1px dashed #BFDBFE; display:flex; align-items:center; justify-content:center; color:#94A3B8; font-size:12px;">screenshot realizacji</div>`}
+            : `<div style="height:180px; background:repeating-linear-gradient(45deg,#EFF6FF,#EFF6FF 11px,#F8FAFC 11px,#F8FAFC 22px); border-bottom:1px dashed #BFDBFE; display:flex; align-items:center; justify-content:center; color:#94A3B8; font-size:12px;">${editorMode ? 'screenshot realizacji' : ''}</div>`}
           <div style="padding:16px 18px;">
             <div style="font-weight:600; font-size:15px;">${esc(w.name)}</div>
-            ${safeHref(w.url) && w.url !== '#' ? `<a href="${safeHref(w.url)}" style="color:#2563EB; font-size:13.5px; font-weight:600;">zobacz stronę</a>` : `<span style="color:#2563EB; font-size:13.5px; font-weight:600;">zobacz stronę</span>`}
+            ${externalHref(w.url) ? `<a href="${externalHref(w.url)}" style="color:#2563EB; font-size:13.5px; font-weight:600;">zobacz stronę</a>` : ''}
           </div>
         </div>`).join('')}
-      </div>
-      ${b.testimonials.length ? `
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:24px; margin-top:36px;">
-        ${b.testimonials.map(t => `
+      </div>` : ''}
+      ${testimonials.length ? `
+      <div class="testimonial-grid" style="display:grid; grid-template-columns:1fr 1fr; gap:24px; margin-top:36px;">
+        ${testimonials.map(t => `
         <div class="pdf-keep" style="background:#EFF6FF; border-radius:12px; padding:26px 28px;">
-          <div style="color:#F59E0B; font-size:22px; margin-bottom:8px;">${'★'.repeat(t.stars)}</div>
-          <p style="margin:0 0 16px; font-size:16px; color:#1E293B; font-style:italic;">„${esc(t.text)}"</p>
+          <div style="color:#F59E0B; font-size:22px; margin-bottom:8px;">${'★'.repeat(Math.min(5, Math.max(0, Math.round(t.stars) || 0)))}</div>
+          <p style="margin:0 0 16px; font-size:16px; color:#1E293B; font-style:italic;">„${esc(t.text)}”</p>
           <div>
             <div style="font-weight:600; font-size:14px;">${esc(t.name)}</div>
             <div style="color:#64748B; font-size:13px;">${esc(t.company)}</div>
@@ -384,7 +390,7 @@ function renderPortfolio(blocks: WebsiteV2Blocks, editorMode: boolean, sectionNu
         </div>`).join('')}
       </div>` : ''}
     </div>
-    ${secnum(String(sectionNum).padStart(2, '0'))}
+    ${secnum(sectionNumber(sectionNum))}
   </section>`
     return editorWrap('portfolio', inner, 'Realizacje', editorMode)
 }
@@ -413,7 +419,7 @@ function renderProcess(blocks: WebsiteV2Blocks, editorMode: boolean, sectionNum:
         <span style="color:#2563EB; font-weight:600; font-size:17px;">${esc(b.timelineNote)}</span>
       </div>` : ''}
     </div>
-    ${secnum(String(sectionNum).padStart(2, '0'))}
+    ${secnum(sectionNumber(sectionNum))}
   </section>`
     return editorWrap('process', inner, 'Proces', editorMode)
 }
@@ -442,11 +448,11 @@ function renderTechnology(blocks: WebsiteV2Blocks, editorMode: boolean, sectionN
 
       ${b.alternatives.length ? `
       <div class="sec-label" style="font-weight:600; color:#64748B; font-size:14px; margin:34px 0 16px; text-transform:uppercase; letter-spacing:1px;">Mogę też pracować na:</div>
-      <div class="tech-secondary" style="display:grid; grid-template-columns:1fr 1fr; gap:24px;">
+      <div class="tech-secondary" style="display:grid; grid-template-columns:${b.alternatives.length > 1 ? '1fr 1fr' : '1fr'}; gap:24px;">
         ${b.alternatives.map(a => `
         <div class="pdf-keep" style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:12px; padding:24px 26px;">
           <div style="display:flex; align-items:center; gap:14px; margin-bottom:12px;">
-            <div style="width:44px; height:44px; border-radius:50%; background:#1E293B; color:#FFFFFF; display:flex; align-items:center; justify-content:center; font-size:18px;">▲</div>
+            <div style="flex-shrink:0; width:44px; height:44px; border-radius:50%; background:#1E293B; color:#FFFFFF; display:flex; align-items:center; justify-content:center; font-size:18px;">▲</div>
             <div>
               <div style="font-size:18px; font-weight:700;">${esc(a.name)}</div>
               <div style="color:#2563EB; font-weight:600; font-size:13.5px;">${esc(a.subtitle)}</div>
@@ -462,7 +468,7 @@ function renderTechnology(blocks: WebsiteV2Blocks, editorMode: boolean, sectionN
 
       ${b.footer ? `<p style="text-align:center; margin:34px 0 0; font-style:italic; color:#64748B; font-size:15.5px;">${esc(b.footer)}</p>` : ''}
     </div>
-    ${secnum(String(sectionNum).padStart(2, '0'))}
+    ${secnum(sectionNumber(sectionNum))}
   </section>`
     return editorWrap('technology', inner, 'Technologia', editorMode)
 }
@@ -471,19 +477,17 @@ function renderPricing(data: WebsiteV2OfferData, blocks: WebsiteV2Blocks, editor
     const b = blocks.pricing
     if (!b.enabled) return ''
 
-    const enteredPrice = b.priceOverride != null && b.priceOverride > 0 ? b.priceOverride : 0
-    const enteredType = b.priceType === 'net' ? 'net' : 'gross'
-    const priceNet = enteredPrice > 0
-        ? enteredType === 'net' ? enteredPrice : Math.round((enteredPrice / 1.23) * 100) / 100
-        : 0
-    const priceGross = enteredPrice > 0
-        ? enteredType === 'gross' ? enteredPrice : Math.round((enteredPrice * 1.23) * 100) / 100
-        : 0
-    const primaryPrice = enteredType === 'net' ? priceNet : priceGross
-    const secondaryPrice = enteredType === 'net' ? priceGross : priceNet
-    const primaryLabel = enteredType === 'net' ? 'netto' : 'brutto'
-    const secondaryLabel = enteredType === 'net' ? 'brutto' : 'netto'
-    const validDate = addDays(data.createdAt, blocks.cover.validityDays ?? 14)
+    const { currency } = data
+    const price = b.priceOverride != null && b.priceOverride > 0 ? splitPrice(b.priceOverride, b.priceType) : null
+    const instalments = price
+        ? splitByPercent(price[b.priceType], b.paymentSchedule.map(ps => String(ps.percent)))
+        : []
+    const primaryLabel = priceTypeLabel(b.priceType)
+    const secondaryPrice = price && (b.priceType === 'net'
+        ? `${formatMoney(price.gross, currency)} brutto`
+        : `${formatMoney(price.net, currency)} netto`)
+    const costs = b.costs.filter(cost => editorMode || /[\p{L}\d]/u.test(cost.amount))
+    const validDate = formatDate(resolveValidUntil(data, blocks.cover.validityDays))
     const ci = data.user.companyInfo
 
     const inner = `
@@ -496,8 +500,8 @@ function renderPricing(data: WebsiteV2OfferData, blocks: WebsiteV2Blocks, editor
           <div style="background:#2563EB; color:#FFFFFF; text-align:center; padding:14px; font-weight:700; letter-spacing:2px; font-size:14px;">TWOJA INWESTYCJA</div>
           <div style="padding:36px 40px;">
             <div style="text-align:center;">
-              <div style="font-size:64px; font-weight:700; letter-spacing:-2px; color:#1E293B; line-height:1;">${primaryPrice > 0 ? `${ph(primaryPrice.toLocaleString('pl-PL'))} zł` : ph('do wyceny')}</div>
-              <div style="color:#64748B; font-size:14px; margin-top:8px;">${primaryLabel} · <span style="color:#1E293B; font-weight:600;">${secondaryPrice > 0 ? `${ph(secondaryPrice.toLocaleString('pl-PL'))} zł ${secondaryLabel}` : '—'}</span> (VAT 23%)</div>
+              <div style="font-size:64px; font-weight:700; letter-spacing:-2px; color:#1E293B; line-height:1;">${price ? ph(formatMoney(price[b.priceType], currency)) : ph(PRICE_ON_REQUEST)}</div>
+              ${price ? `<div style="color:#64748B; font-size:14px; margin-top:8px;">${primaryLabel} · <span style="color:#1E293B; font-weight:600;">${secondaryPrice}</span> (${vatLabel(price.vatRate)})</div>` : ''}
               <div style="color:#94A3B8; font-size:13px; margin-top:4px;">płatne jednorazowo za wykonanie strony</div>
             </div>
 
@@ -512,13 +516,10 @@ function renderPricing(data: WebsiteV2OfferData, blocks: WebsiteV2Blocks, editor
             <div style="height:1px; background:#E2E8F0; margin:28px 0;"></div>
             <div style="font-weight:700; font-size:15px; margin-bottom:14px;">Harmonogram płatności</div>
             <div style="display:flex; flex-direction:column; gap:12px;">
-              ${b.paymentSchedule.map(ps => {
-                  const amt = primaryPrice > 0 ? Math.round(primaryPrice * ps.percent) / 100 : 0
-                  return `<div class="pdf-keep" style="display:flex; justify-content:space-between; align-items:center; background:#F8FAFC; border-radius:8px; padding:12px 16px;">
+              ${b.paymentSchedule.map((ps, i) => `<div class="pdf-keep" style="display:flex; justify-content:space-between; align-items:center; background:#F8FAFC; border-radius:8px; padding:12px 16px;">
                   <span style="font-size:14.5px; color:#1E293B;">${ph(String(ps.percent))}% ${esc(ps.label)}</span>
-                  <span style="font-weight:700; color:#2563EB;">${amt > 0 ? `${amt.toLocaleString('pl-PL')} zł ${primaryLabel}` : '—'}</span>
-                </div>`
-              }).join('')}
+                  <span style="font-weight:700; color:#2563EB;">${instalments[i] ? `${formatMoney(instalments[i], currency)} ${primaryLabel}` : ''}</span>
+                </div>`).join('')}
             </div>` : ''}
 
             <div style="height:1px; background:#E2E8F0; margin:28px 0;"></div>
@@ -540,21 +541,21 @@ function renderPricing(data: WebsiteV2OfferData, blocks: WebsiteV2Blocks, editor
         </div>
       </div>
 
-      ${b.costs.length ? `
+      ${costs.length ? `
       <div style="margin-top:36px; background:#FFFFFF; border:1px solid #BFDBFE; border-radius:12px; padding:30px 32px;">
         <div style="font-weight:700; font-size:18px; margin-bottom:4px;">Koszty jednorazowe i roczne — wszystko jawnie</div>
         <p style="margin:0 0 22px; color:#64748B; font-size:14.5px;">Nie ukrywam żadnych opłat. Poza wykonaniem strony są tylko niewielkie koszty roczne za jej działanie.</p>
-        <div class="costs-grid" style="display:grid; grid-template-columns:${b.costs.length === 1 ? '1fr' : '1fr 1fr'}; gap:20px;">
-          ${b.costs.map((cost, i) => `
+        <div class="costs-grid" style="display:grid; grid-template-columns:${costs.length === 1 ? '1fr' : '1fr 1fr'}; gap:20px;">
+          ${costs.map((cost, i) => `
           <div style="background:${i === 0 ? '#EFF6FF' : '#FFF7ED'}; border:${i === 0 ? 'none' : '1px solid #FED7AA'}; border-radius:10px; padding:20px 22px;">
             <div style="font-size:12px; font-weight:700; letter-spacing:1px; text-transform:uppercase; color:${i === 0 ? '#2563EB' : '#B45309'}; margin-bottom:8px;">${esc(cost.type)}</div>
-            <div style="font-size:28px; font-weight:700; color:#1E293B;">${ph(cost.amount)}${cost.amount.trim() && cost.amount.trim() !== '—' ? ` <span style="font-size:14px; font-weight:600; color:#64748B;">${cost.priceType === 'net' ? 'netto' : 'brutto'}</span>` : ''}</div>
+            <div style="font-size:28px; font-weight:700; color:#1E293B;">${ph(cost.amount)}${/\d/.test(cost.amount) ? ` <span style="font-size:14px; font-weight:600; color:#64748B;">${priceTypeLabel(cost.priceType)}</span>` : ''}</div>
             <div style="color:#64748B; font-size:13.5px; margin-top:4px;">${esc(cost.description)}</div>
           </div>`).join('')}
         </div>
       </div>` : ''}
     </div>
-    ${secnum(String(sectionNum).padStart(2, '0'))}
+    ${secnum(sectionNumber(sectionNum))}
   </section>`
     return editorWrap('pricing', inner, 'Cena', editorMode)
 }
@@ -575,7 +576,7 @@ function renderFaq(blocks: WebsiteV2Blocks, editorMode: boolean, sectionNum: num
         </div>`).join('')}
       </div>
     </div>
-    ${secnum(String(sectionNum).padStart(2, '0'))}
+    ${secnum(sectionNumber(sectionNum))}
   </section>`
     return editorWrap('faq', inner, 'FAQ', editorMode)
 }
@@ -586,8 +587,8 @@ function renderFooter(data: WebsiteV2OfferData, blocks: WebsiteV2Blocks, editorM
     const darkLogo = safeImageSrc(ci?.logoDark || ci?.logoLight || ci?.logo)
     const logoHtml = darkLogo
         ? `<img src="${darkLogo}" alt="logo" style="max-width:160px; max-height:64px; object-fit:contain;" />`
-        : `<div style="width:128px; height:52px; border:1.5px dashed #475569; border-radius:10px; display:flex; align-items:center; justify-content:center; font-weight:700; letter-spacing:2px; color:#94A3B8; font-size:13px; margin-bottom:16px;">LOGO</div>`
-    const validDate = addDays(data.createdAt, blocks.cover.validityDays ?? 14)
+        : `<div style="font-size:20px; font-weight:700;">${esc(ci?.name ?? '')}</div>`
+    const validDate = formatDate(resolveValidUntil(data, blocks.cover.validityDays))
 
     const inner = `
   <footer style="background:#1E293B; color:#FFFFFF;">
@@ -601,8 +602,8 @@ function renderFooter(data: WebsiteV2OfferData, blocks: WebsiteV2Blocks, editorM
           <div style="color:#64748B; font-size:12px; letter-spacing:1.5px; text-transform:uppercase; margin-bottom:14px;">Kontakt</div>
           <div style="display:flex; flex-direction:column; gap:8px; font-size:15px;">
             ${ci?.email ? `<a href="${safeHref(`mailto:${ci.email}`)}" style="color:#FFFFFF;">${esc(ci.email)}</a>` : ''}
-            ${ci?.phone ? `<a href="${safeHref(`tel:${ci.phone}`)}" style="color:#FFFFFF;">${esc(ci.phone)}</a>` : ''}
-            ${safeHref(ci?.website) ? `<a href="${safeHref(ci?.website)}" style="color:#F59E0B; font-weight:600;">${esc(ci!.website!.replace(/^https?:\/\//, ''))}</a>` : ''}
+            ${ci?.phone ? `<a href="${safeHref(`tel:${ci.phone.replace(/\s/g, '')}`)}" style="color:#FFFFFF;">${esc(ci.phone)}</a>` : ''}
+            ${ci?.website ? `<a href="${externalHref(ci.website)}" style="color:#F59E0B; font-weight:600;">${esc(websiteLabel(ci.website))}</a>` : ''}
           </div>
         </div>
       </div>
@@ -628,9 +629,9 @@ function renderSection(
     sectionNum: number,
 ): string {
     switch (key) {
-        case 'problem':    return renderProblem(blocks, editorMode)
-        case 'about':      return renderAbout(data, blocks, editorMode)
-        case 'features':   return renderFeatures(blocks, editorMode)
+        case 'problem':    return renderProblem(blocks, editorMode, sectionNum)
+        case 'about':      return renderAbout(data, blocks, editorMode, sectionNum)
+        case 'features':   return renderFeatures(blocks, editorMode, sectionNum)
         case 'portfolio':  return renderPortfolio(blocks, editorMode, sectionNum)
         case 'process':    return renderProcess(blocks, editorMode, sectionNum)
         case 'technology': return renderTechnology(blocks, editorMode, sectionNum)
@@ -662,7 +663,7 @@ export function buildWebsiteV2Html(
         : ''
 
     return buildHtmlDocument({
-        title: 'Oferta — Strona internetowa',
+        title: `Oferta ${data.number} — ${data.title}`,
         css: buildCss(),
         extraHead: [zoomStyle].filter(Boolean).join('\n'),
         body: `<div>

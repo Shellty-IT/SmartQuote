@@ -5,15 +5,20 @@
 import { mergeWithDefaults, type ProposalBlocks, type SectionKey } from './proposal-blocks'
 import { EMBEDDED_FONTS_CSS } from './embedded-fonts'
 import { withPageBreakAfter } from './section-layout'
+import { formatDate } from './document-date'
+import { formatMoney, resolvePriceBreakdown, PRICE_ON_REQUEST } from './money'
+import { websiteHref, websiteLabel } from './offer-summary'
 import { escapeHtml as esc, safeHref, safeImageSrc, sanitizeInlineHtml as sanitizeInline } from './html-shell'
 
 export interface ProposalOfferData {
     number: string
     title: string
+    totalNet?: number
     totalGross: number
     currency: string
     paymentDays: number
     createdAt: string | Date
+    validUntil?: string | null
     client: {
         name: string
         company?: string | null
@@ -43,21 +48,6 @@ export interface ProposalOfferData {
 export function safeUrl(href: string | null | undefined): string {
     const safe = safeHref(href)
     return /^(https?:\/\/|\/\/|\/(?!\/))/i.test(String(href ?? '').trim()) ? safe : ''
-}
-
-function formatDate(d: string | Date): string {
-    const dt = typeof d === 'string' ? new Date(d) : d
-    return dt.toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' })
-}
-
-function formatMoney(amount: number, currency = 'PLN'): string {
-    return (
-        amount
-            .toFixed(2)
-            .replace(/\B(?=(\d{3})+(?!\d))/g, ' ') +
-        ' ' +
-        currency
-    )
 }
 
 const SVG_CHECK = `<svg viewBox="0 0 10 10" fill="none"><path d="M2 5.2l2.2 2.2 3.6-4" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`
@@ -118,7 +108,7 @@ function renderStructure(blocks: ProposalBlocks, editorMode = false): string {
         .map(
             (item) => `
         <div class="struct-item">
-          <span class="si">${item.icon}</span>
+          <span class="si">${esc(item.icon)}</span>
           <div>
             <div class="sn">${esc(item.name)}</div>
             <div class="sd">${esc(item.description)}</div>
@@ -165,7 +155,7 @@ function renderTesting(blocks: ProposalBlocks, editorMode = false): string {
         .map(
             (c) => `
           <div class="test-item">
-            <span class="ti">${c.icon}</span>
+            <span class="ti">${esc(c.icon)}</span>
             <div class="tt"><span class="ts">${esc(c.title)}</span> — ${esc(c.description)}</div>
           </div>`,
         )
@@ -189,7 +179,7 @@ function renderTechnology(blocks: ProposalBlocks, editorMode = false): string {
         .map(
             (opt) => `
           <div class="tech-card prime">
-            <div class="tc-title">${opt.icon} ${esc(opt.title)}</div>
+            <div class="tc-title">${esc(opt.icon)} ${esc(opt.title)}</div>
             ${opt.urls
                 .map((u) => ({ raw: u.href, safe: safeUrl(u.href) }))
                 .filter((u) => u.safe && u.raw !== 'https://')
@@ -219,28 +209,9 @@ function renderPricingBox(
     editorMode = false,
 ): string {
     const pe = blocks.pricingExtra
-    const isNet = (pe.priceType ?? 'gross') === 'net'
-
-    // When priceOverride is set to a positive value, derive both gross and net
-    // (assuming 23% VAT). Zero is treated the same as null — falls back to
-    // offer.totalGross — matching the backend guard in syncTotalsFromBlocks
-    // (override <= 0 → return null). This prevents a 0.00 PLN display from
-    // an accidentally cleared input that stored 0 instead of null.
-    let grossPrice: number
-    let netPrice: number | null = null
-    if (pe.priceOverride != null && pe.priceOverride > 0) {
-        if (isNet) {
-            netPrice = pe.priceOverride
-            grossPrice = Math.round(pe.priceOverride * 1.23 * 100) / 100
-        } else {
-            grossPrice = pe.priceOverride
-            netPrice = Math.round((pe.priceOverride / 1.23) * 100) / 100
-        }
-    } else {
-        grossPrice = offer.totalGross
-    }
-
-    const netSub = netPrice !== null ? `${formatMoney(netPrice, offer.currency)} netto · ` : ''
+    const price = resolvePriceBreakdown({ ...offer, priceOverride: pe.priceOverride, priceType: pe.priceType ?? 'gross' })
+    const grossText = price ? formatMoney(price.gross, offer.currency) : PRICE_ON_REQUEST
+    const netText = price ? `${formatMoney(price.net, offer.currency)} netto · ` : ''
 
     const showExtra = pe.enabled || editorMode
     const timelineCard = showExtra
@@ -267,8 +238,8 @@ function renderPricingBox(
       <div class="pricing-cards">
         <div class="p-card hot">
           <div class="pc-label">💵 Cena (brutto)</div>
-          <div class="pc-val">${formatMoney(grossPrice, offer.currency)}</div>
-          <div class="pc-sub">${netSub}płatność ${offer.paymentDays} dni</div>
+          <div class="pc-val">${grossText}</div>
+          <div class="pc-sub">${netText}płatność ${offer.paymentDays} dni</div>
         </div>
         ${timelineCard}
         ${contractCard}
@@ -284,17 +255,17 @@ function renderAbout(
     const a = blocks.about
     if (!a.enabled && !editorMode) return ''
     const website = offer.user?.companyInfo?.website
-    const websiteHref = safeUrl(website)
-    const aboutBox = (websiteHref || editorMode)
+    const safeWebsite = safeUrl(websiteHref(website ?? ''))
+    const aboutBox = (safeWebsite || editorMode)
         ? `
       <div class="about-box">
         <div class="sec"><span class="ico">🗂️</span><h2>${esc(a.aboutBoxTitle ?? 'Więcej o nas i naszych realizacjach')}</h2></div>
-        ${websiteHref
-            ? `<a class="about-url" href="${websiteHref}">👉 ${esc(website!.replace(/^https?:\/\//, ''))}</a>`
+        ${safeWebsite
+            ? `<a class="about-url" href="${safeWebsite}">👉 ${esc(websiteLabel(website!))}</a>`
             : `<p style="font-size:9px;color:#999;font-style:italic;">Ustaw witrynę w ustawieniach firmy</p>`}
       </div>`
         : ''
-    const hasAboutBox = Boolean(websiteHref) || editorMode
+    const hasAboutBox = Boolean(safeWebsite) || editorMode
     return `
     <div class="bottom-row" style="${!hasAboutBox ? 'grid-template-columns:1fr;' : ''}">
       ${aboutBox}
@@ -311,7 +282,7 @@ function renderBenefits(blocks: ProposalBlocks, editorMode = false): string {
         .map(
             (it) => `
         <div class="benefit-card">
-          <span class="benefit-ico">${it.icon}</span>
+          <span class="benefit-ico">${esc(it.icon)}</span>
           <div class="benefit-title">${esc(it.title)}</div>
           <div class="benefit-desc">${esc(it.description)}</div>
         </div>`,
@@ -528,17 +499,18 @@ export function buildProposalHtml(offer: ProposalOfferData, options: BuildPropos
     const headerClientLabel = blocks.header.clientLabelOverride?.trim() || clientLabel
     const website = user.companyInfo?.website ?? ''
     const logo = safeImageSrc(user.companyInfo?.logoDark || user.companyInfo?.logoLight || user.companyInfo?.logo)
-    const dateStr = formatDate(offer.createdAt)
+    const dateStr = formatDate(offer.createdAt, 'long')
+    const validUntil = offer.validUntil ? formatDate(offer.validUntil, 'long') : ''
 
     const logoHtml = logo
         ? `<img src="${logo}" alt="${esc(sellerName)} logo" class="header-logo">`
-        : `<div class="header-logo-placeholder">${esc(sellerName || 'LOGO')}</div>`
+        : `<div class="header-logo-placeholder">${esc(sellerName)}</div>`
 
     // Footer texts
     const footerCustomNote = blocks.footer.customNote ? `${esc(blocks.footer.customNote)} ` : ''
     const authorSuffix = blocks.footer.showAuthor && sellerName ? ` · <strong>${esc(sellerName)}</strong>` : ''
     const footerRight = website
-        ? `<strong>${esc(website.replace(/^https?:\/\//, ''))}</strong> · Dokument poufny`
+        ? `<strong>${esc(websiteLabel(website))}</strong> · Dokument poufny`
         : `Dokument poufny`
 
     // Build page bodies — testing+technology are rendered side-by-side when adjacent on the same page
@@ -622,8 +594,9 @@ export function buildProposalHtml(offer: ProposalOfferData, options: BuildPropos
     }
     /* ── HEADER ── */
     .header {
-      background: var(--navy); padding: 11mm 16mm 10mm;
+      background: var(--navy); padding: 9mm 16mm;
       position: relative; overflow: hidden; flex-shrink: 0;
+      display: flex; justify-content: space-between; align-items: center; gap: 10mm;
     }
     .header::after {
       content: ''; position: absolute; top: 0; right: 0; bottom: 0;
@@ -640,7 +613,7 @@ export function buildProposalHtml(offer: ProposalOfferData, options: BuildPropos
       width: 16mm; height: 16mm;
       background: var(--orange); opacity: 0.12; border-radius: 50%; z-index: 1;
     }
-    .header-left { position: relative; z-index: 2; }
+    .header-left { position: relative; z-index: 2; min-width: 0; overflow-wrap: anywhere; }
     .header-tag {
       display: inline-flex; align-items: center; gap: 5px;
       background: var(--orange); color: white;
@@ -649,7 +622,8 @@ export function buildProposalHtml(offer: ProposalOfferData, options: BuildPropos
     }
     .header-title { color: white; font-size: 25px; font-weight: 800; line-height: 1.15; }
     .header-subtitle { color: rgba(255,255,255,0.45); font-size: 10.5px; font-weight: 400; margin-top: 5px; }
-    .header-meta { position: absolute; top: 5mm; right: 16mm; text-align: right; z-index: 3; }
+    .header-meta { position: relative; flex-shrink: 0; text-align: right; z-index: 3; }
+    .header-dates { display: flex; justify-content: flex-end; gap: 6mm; }
     .header-meta .lbl { color: rgba(255,255,255,0.38); font-size: 7.5px; letter-spacing: 1.2px; text-transform: uppercase; }
     .header-meta .val { color: white; font-size: 12px; font-weight: 600; margin-top: 2px; }
     .header-meta .site { color: var(--orange); font-size: 9px; font-weight: 500; margin-top: 5px; opacity: 0.9; }
@@ -757,7 +731,7 @@ export function buildProposalHtml(offer: ProposalOfferData, options: BuildPropos
       content: ''; display: block; width: 3px; height: 14px;
       background: var(--orange); border-radius: 2px; flex-shrink: 0;
     }
-    .pricing-cards { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4mm; position: relative; z-index: 1; }
+    .pricing-cards { display: grid; grid-template-columns: 1.35fr 1fr 1fr; gap: 4mm; position: relative; z-index: 1; }
     .p-card {
       background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.09);
       border-radius: 4px; padding: 4mm;
@@ -766,7 +740,7 @@ export function buildProposalHtml(offer: ProposalOfferData, options: BuildPropos
     .p-card .pc-label { font-size: 8px; font-weight: 600; letter-spacing: 1.1px; text-transform: uppercase; color: rgba(255,255,255,0.45); margin-bottom: 6px; }
     .p-card.hot .pc-label { color: rgba(255,255,255,0.7); }
     .p-card .pc-val { font-size: 12px; font-weight: 700; color: white; line-height: 1.2; }
-    .p-card.hot .pc-val { font-size: 28px; font-weight: 800; line-height: 1; }
+    .p-card.hot .pc-val { font-size: 25px; font-weight: 800; line-height: 1; }
     .p-card .pc-sub { font-size: 9px; color: rgba(255,255,255,0.5); margin-top: 4px; line-height: 1.45; }
     .p-card.hot .pc-sub { color: rgba(255,255,255,0.8); font-weight: 600; font-size: 10px; }
     /* About + CTA */
@@ -871,9 +845,11 @@ export function buildProposalHtml(offer: ProposalOfferData, options: BuildPropos
     </div>
     <div class="header-meta">
       ${logoHtml}
-      <div class="lbl">Data oferty</div>
-      <div class="val">${dateStr}</div>
-      ${website ? `<div class="site">${esc(website.replace(/^https?:\/\//, ''))}</div>` : ''}
+      <div class="header-dates">
+        <div><div class="lbl">Data oferty</div><div class="val">${dateStr}</div></div>
+        ${validUntil ? `<div><div class="lbl">Ważna do</div><div class="val">${validUntil}</div></div>` : ''}
+      </div>
+      ${website ? `<div class="site">${esc(websiteLabel(website))}</div>` : ''}
     </div>
   </header>
   ${editorMode ? '</div>' : ''}
@@ -883,13 +859,13 @@ export function buildProposalHtml(offer: ProposalOfferData, options: BuildPropos
   </div>
 
   <footer class="footer"${editorMode ? ' data-block="footer"' : ''}>
-    <div class="footer-left">Oferta przygotowana ${footerCustomNote}dla: <strong>${esc(offer.client.name)}</strong> · <strong>Strona 1</strong>${authorSuffix}</div>
+    <div class="footer-left">Oferta przygotowana ${footerCustomNote}dla: <strong>${esc(headerClientLabel)}</strong>${authorSuffix}</div>
     <div class="footer-divider"></div>
     <div class="footer-right">${footerRight}</div>
   </footer>
 </div>
 
-<!-- PAGE 2 -->
+${page2Body.trim() ? `<!-- PAGE 2 -->
 <div class="page">
   <div class="page-strip"></div>
 
@@ -898,11 +874,11 @@ export function buildProposalHtml(offer: ProposalOfferData, options: BuildPropos
   </div>
 
   <footer class="footer"${editorMode ? ' data-block="footer"' : ''}>
-    <div class="footer-left">Oferta ${esc(offer.number)} · <strong>Strona 2</strong>${authorSuffix}</div>
+    <div class="footer-left">Oferta ${esc(offer.number)}${authorSuffix}</div>
     <div class="footer-divider"></div>
     <div class="footer-right">${footerRight}</div>
   </footer>
-</div>
+</div>` : ''}
 
 ${editorMode ? editorScript() : ''}
 </body>

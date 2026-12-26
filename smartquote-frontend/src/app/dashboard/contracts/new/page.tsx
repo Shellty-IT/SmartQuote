@@ -14,8 +14,8 @@ import { Boxes, FileText, Globe, ShieldCheck, ShoppingCart, Smartphone } from 'l
 import { ContractBlocksEditor } from '@/components/contracts/editor/ContractBlocksEditor';
 import { TemplateAIFillButton } from '@/components/offers/TemplateAIFillButton';
 import WizardHeader from '@/components/ui/WizardHeader';
-import { ApiError } from '@/lib/api';
-import { prepareContractItems } from '@/lib/contract-form';
+import { ApiError, settingsApi } from '@/lib/api';
+import { fillContractClient, fillContractSeller, prepareContractItems } from '@/lib/contract-form';
 import { loadDefaultContractBlocks } from '@/lib/default-templates';
 import type { ContractDocumentTemplate } from '@/lib/document-pdf';
 
@@ -218,6 +218,8 @@ function ContractStepper({ currentStep, templateType, stepLabels }: StepperProps
 
 // ── Main form ──────────────────────────────────────────────────────────────────
 
+const defaultContractTitle = (client: Client) => `Umowa — ${client.name}`;
+
 function NewContractForm() {
     const router = useRouter();
     const searchParams = useSearchParams();
@@ -254,12 +256,35 @@ function NewContractForm() {
         ],
     });
 
-    // Auto-fill title when client is selected for HTML templates
     useEffect(() => {
-        if (selectedClient && templateType !== 'classic' && !formData.title) {
-            setFormData(prev => ({ ...prev, title: `Umowa — ${selectedClient.name}` }));
+        let cancelled = false;
+        settingsApi.getCompany()
+            .then((company) => {
+                if (!cancelled) setDocumentBlocks((prev) => fillContractSeller(prev, company));
+            })
+            .catch(() => {});
+        return () => { cancelled = true; };
+    }, []);
+
+    const selectClient = (client: Client) => {
+        if (client.id === selectedClient?.id) return;
+        setDocumentBlocks((prev) => fillContractClient(prev, client, selectedClient));
+        setFormData((prev) => (
+            selectedClient && prev.title === defaultContractTitle(selectedClient) ? { ...prev, title: '' } : prev
+        ));
+        setSelectedClient(client);
+    };
+
+    const openTemplateForm = () => {
+        if (templateType === 'classic') {
+            setStep('classic_form');
+            return;
         }
-    }, [selectedClient, templateType, formData.title]);
+        if (selectedClient && !formData.title) {
+            setFormData((prev) => ({ ...prev, title: defaultContractTitle(selectedClient) }));
+        }
+        setStep('website_form');
+    };
 
     useEffect(() => {
         if (fromOfferId && !createFromOfferAttempted.current) {
@@ -287,7 +312,7 @@ function NewContractForm() {
         e.preventDefault();
 
         const clientId = selectedClient?.id ?? '';
-        const title = formData.title || (selectedClient ? `Umowa — ${selectedClient.name}` : 'Nowa umowa');
+        const title = formData.title || (selectedClient ? defaultContractTitle(selectedClient) : 'Nowa umowa');
         const items = prepareContractItems(formData.items, templateType, title);
 
         const errors: string[] = [];
@@ -440,7 +465,7 @@ function NewContractForm() {
                                 key={client.id}
                                 type="button"
                                 data-testid="contract-client-card"
-                                onClick={() => setSelectedClient(client)}
+                                onClick={() => selectClient(client)}
                                 className={cn(
                                     'flex items-center gap-3 p-4 rounded-xl border-2 text-left transition-all',
                                     selectedClient?.id === client.id
@@ -515,7 +540,7 @@ function NewContractForm() {
                         <Button
                             type="button"
                             data-testid="contract-next-button"
-                            onClick={() => setStep(templateType === 'classic' ? 'classic_form' : 'website_form')}
+                            onClick={openTemplateForm}
                         >
                             {commonTr.next}
                         </Button>

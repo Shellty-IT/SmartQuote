@@ -120,6 +120,11 @@ ${body}
 
 // ── Contract helpers ──────────────────────────────────────────────────────────
 
+export function cssString(value: string): string {
+    const escaped = value.replace(/[^\p{L}\p{N} .,:/@_+·-]/gu, char => `\\${char.codePointAt(0)!.toString(16)} `)
+    return `"${escaped}"`
+}
+
 export interface ContractPageRuleOptions {
     /** CSS shorthand — default: '16mm 14mm 22mm' */
     margins?: string
@@ -138,10 +143,10 @@ export function buildContractPageRule({
     counterSize = '9px',
 }: ContractPageRuleOptions = {}): string {
     const blRule = bottomLeft
-        ? `@bottom-left{content:"${bottomLeft}";font-size:${counterSize};color:${counterColor};font-family:'Source Sans 3',sans-serif;}`
+        ? `@bottom-left{content:${cssString(bottomLeft)};font-size:${counterSize};color:${counterColor};font-family:'Source Sans 3',sans-serif;}`
         : ''
     return `@page{size:A4;margin:${margins};${blRule}@bottom-right{content:"Strona " counter(page) " z " counter(pages);font-size:${counterSize};color:${counterColor};font-family:'Source Sans 3',sans-serif;}}`
 }
 
 /** Baseline orphan/widow rules for contract body text. */
-export const CONTRACT_ORPHANS_CSS = 'p{orphans:3;widows:3;}li{orphans:3;widows:3;}'
+export const CONTRACT_ORPHANS_CSS = 'p{orphans:3;widows:3;}li{orphans:3;widows:3;}p:has(+ table),p:has(+ div > table),p:has(+ ul){break-after:avoid-page;}'

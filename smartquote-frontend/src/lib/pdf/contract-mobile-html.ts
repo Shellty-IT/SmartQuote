@@ -2,42 +2,29 @@
 // HTML generator for the "Aplikacja mobilna" contract template.
 // Navy #1B3A5C / Gold #C9A84C design.
 import {
+    amountField,
     blank,
+    clauseRef,
+    countForm,
+    instalmentFields,
+    REVISION_ROUNDS,
+    totalWordsClause,
+    vatClause,
+    YEARS,
+} from './contract-text'
+import {
     buildNavyContractCss,
+    clauseHeading,
     NAVY_CONTRACT_EDITOR_SCRIPT,
-    renderLogo,
+    renderNavyFooter,
+    renderNavyHeader,
+    renderNavySignatures,
     sectionAttr,
     type NavyContractHtmlOptions,
 } from './contract-navy-base'
 import { buildHtmlDocument, escapeHtml as esc } from './html-shell'
 import { withPageBreakAfter } from './section-layout'
 import type { ContractMobileBlocks, MobileSectionKey } from './contract-mobile-blocks'
-
-function h2(text: string): string {
-    return `<h2 style="font-size:15px;font-weight:700;color:#1B3A5C;margin:30px 0 12px;padding-bottom:7px;border-bottom:1px solid #E2E8F0;letter-spacing:.3px;">${text}</h2>`
-}
-
-function renderHeader(b: ContractMobileBlocks): string {
-    return `<div style="width:100%;background:#1B3A5C;">
-  <div class="bar-inner" style="display:flex;justify-content:space-between;align-items:center;gap:16px;">
-    <div style="display:flex;align-items:center;gap:14px;min-width:0;">
-      ${renderLogo(b.header)}
-      <span style="color:#C9A84C;font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(b.header.website || 'www.twoja-strona.pl')}</span>
-    </div>
-    <div style="text-align:right;color:#fff;font-size:11px;line-height:1.8;white-space:nowrap;">
-      <div>Nr umowy: <span style="color:#C9A84C;font-weight:600;">${esc(b.header.contractNumber)}</span></div>
-      <div>Data: ${blank(b.header.date, 'DD.MM.RRRR')}</div>
-    </div>
-  </div>
-</div>`
-}
-
-function renderTitle(b: ContractMobileBlocks): string {
-    return `<div style="padding:36px 48px 0;">
-  <h1 style="text-align:center;color:#1B3A5C;font-size:22px;font-weight:700;margin:0 0 8px;letter-spacing:.3px;">UMOWA O WYKONANIE APLIKACJI MOBILNEJ</h1>
-  <p style="text-align:center;color:#475569;font-style:italic;font-size:13px;margin:0 0 8px;">zawarta dnia ${blank(b.header.date, 'DD.MM.RRRR')} w ${blank(b.header.city, 'MIEJSCOWOŚĆ')}</p>
-</div>`
-}
 
 function renderParties(b: ContractMobileBlocks, editorMode: boolean, activeSection?: string | null): string {
     const attr = sectionAttr('parties', editorMode, activeSection)
@@ -52,7 +39,7 @@ function renderParties(b: ContractMobileBlocks, editorMode: boolean, activeSecti
       ${row('Email', p.email, 'EMAIL')}
       <p style="margin:10px 0 0;">Zwany dalej: <strong>${alias}</strong></p>
     </div>`
-    return `<div${attr}>${h2('§ 1 — STRONY UMOWY')}
+    return `<div${attr}>${clauseHeading(b.sections, 'parties', 'STRONY UMOWY')}
   <div class="two-col">${side('Wykonawca', b.parties.contractor, 'Wykonawcą')}${side('Zamawiający', b.parties.client, 'Zamawiającym')}</div>
 </div>`
 }
@@ -60,8 +47,8 @@ function renderParties(b: ContractMobileBlocks, editorMode: boolean, activeSecti
 function renderSubject(b: ContractMobileBlocks, editorMode: boolean, activeSection?: string | null): string {
     const attr = sectionAttr('subject', editorMode, activeSection)
     const s = b.subject
-    return `<div${attr}>${h2('§ 2 — PRZEDMIOT UMOWY')}
-  <p>1. Wykonawca zobowiązuje się do zaprojektowania i wykonania aplikacji mobilnej zgodnie z zakresem określonym w § 3.</p>
+    return `<div${attr}>${clauseHeading(b.sections, 'subject', 'PRZEDMIOT UMOWY')}
+  <p>1. Wykonawca zobowiązuje się do zaprojektowania i wykonania aplikacji mobilnej zgodnie z zakresem określonym w ${clauseRef(b.sections, 'scope', 'niniejszej umowie')}.</p>
   <p>2. Nazwa aplikacji: ${blank(s.appName, 'NAZWA APLIKACJI')}</p>
   <p>3. Technologia realizacji: ${blank(s.technology, 'React Native / Flutter / Swift + Kotlin')}</p>
   <p>4. Docelowe platformy: ${blank(s.platforms, 'iOS / Android / obie')}</p>
@@ -74,7 +61,7 @@ function renderScope(b: ContractMobileBlocks, editorMode: boolean, activeSection
     const attr = sectionAttr('scope', editorMode, activeSection)
     const featureItems = b.scope.features.map(f => `<p style="margin-left:22px;">• ${esc(f)}</p>`).join('')
     const exclusionItems = b.scope.exclusions.map((e, i) => `<p style="margin-left:22px;">${String.fromCharCode(97 + i)}) ${esc(e)}</p>`).join('')
-    return `<div${attr}>${h2('§ 3 — ZAKRES PRAC')}
+    return `<div${attr}>${clauseHeading(b.sections, 'scope', 'ZAKRES PRAC')}
   <p>1. W ramach niniejszej umowy Wykonawca zrealizuje:</p>
   ${featureItems}
   <p>2. Zakres prac nie obejmuje:</p>
@@ -85,7 +72,7 @@ function renderScope(b: ContractMobileBlocks, editorMode: boolean, activeSection
 
 function renderObligations(b: ContractMobileBlocks, editorMode: boolean, activeSection?: string | null): string {
     const attr = sectionAttr('obligations', editorMode, activeSection)
-    return `<div${attr}>${h2('§ 4 — OBOWIĄZKI ZAMAWIAJĄCEGO')}
+    return `<div${attr}>${clauseHeading(b.sections, 'obligations', 'OBOWIĄZKI ZAMAWIAJĄCEGO')}
   <p>1. Zamawiający zobowiązuje się do dnia ${blank(b.obligations.materialsDeadline, 'DATA')} dostarczyć:</p>
   <p style="margin-left:22px;">a) Logotyp i identyfikację wizualną marki</p>
   <p style="margin-left:22px;">b) Treści tekstowe i materiały graficzne</p>
@@ -100,7 +87,7 @@ function renderObligations(b: ContractMobileBlocks, editorMode: boolean, activeS
 
 function renderTimeline(b: ContractMobileBlocks, editorMode: boolean, activeSection?: string | null): string {
     const attr = sectionAttr('timeline', editorMode, activeSection)
-    return `<div${attr}>${h2('§ 5 — TERMIN REALIZACJI')}
+    return `<div${attr}>${clauseHeading(b.sections, 'timeline', 'TERMIN REALIZACJI')}
   <p>1. Termin wykonania przedmiotu umowy: ${blank(b.timeline.endDate, 'DATA')}</p>
   <p>2. Termin rozpoczęcia prac: ${blank(b.timeline.startDate, 'DATA')} lub w ciągu ${blank(b.timeline.startDays, 'X')} dni od podpisania umowy i zaksięgowania zaliczki.</p>
   <p>3. Termin może ulec zmianie w przypadku: niedostarczenia materiałów przez Zamawiającego, zmian zakresu, opóźnień procesu review App Store / Google Play lub działania siły wyższej.</p>
@@ -110,26 +97,27 @@ function renderTimeline(b: ContractMobileBlocks, editorMode: boolean, activeSect
 
 function renderPayment(b: ContractMobileBlocks, editorMode: boolean, activeSection?: string | null): string {
     const attr = sectionAttr('payment', editorMode, activeSection)
-    const rows = b.payment.payments.map(p => `
+    const amounts = instalmentFields(b.payment.payments, b.payment.totalNet)
+    const rows = b.payment.payments.map((p, i) => `
     <tr>
       <td style="padding:9px 12px;border:1px solid #E2E8F0;">${esc(p.name)}</td>
-      <td style="padding:9px 12px;border:1px solid #E2E8F0;">${blank(p.percent, 'X')}% — ${blank(p.amount, 'KWOTA')} zł</td>
+      <td style="padding:9px 12px;border:1px solid #E2E8F0;">${blank(p.percent, 'X')}% — ${amounts[i]}</td>
       <td style="padding:9px 12px;border:1px solid #E2E8F0;">${esc(p.condition)}</td>
     </tr>`).join('')
-    return `<div${attr}>${h2('§ 6 — WYNAGRODZENIE I PŁATNOŚCI')}
-  <p>1. Wynagrodzenie za wykonanie przedmiotu umowy wynosi: ${blank(b.payment.totalNet, 'KWOTA')} zł netto (słownie: ${blank(b.payment.totalWords, 'SŁOWNIE')}) + VAT ${blank(b.payment.vatRate, '23% / zwolniony')}.</p>
+    return `<div${attr}>${clauseHeading(b.sections, 'payment', 'WYNAGRODZENIE I PŁATNOŚCI')}
+  <p>1. Wynagrodzenie za wykonanie przedmiotu umowy wynosi: <strong>${amountField(b.payment.totalNet)} netto</strong>${totalWordsClause(b.payment.totalNet, b.payment.totalWords, editorMode)} ${vatClause(b.payment.vatRate)}.</p>
   <p>2. Harmonogram płatności:</p>
   <div style="overflow-x:auto;margin:10px 0 4px;">
     <table style="font-size:13px;">
       <thead><tr style="background:#1B3A5C;color:#fff;">
         <th style="padding:9px 12px;border:1px solid #1B3A5C;">Płatność</th>
-        <th style="padding:9px 12px;border:1px solid #1B3A5C;">Kwota</th>
+        <th style="padding:9px 12px;border:1px solid #1B3A5C;">Kwota netto</th>
         <th style="padding:9px 12px;border:1px solid #1B3A5C;">Termin / Warunek</th>
       </tr></thead>
       <tbody>${rows}</tbody>
     </table>
   </div>
-  <p>3. Płatności przelewem na konto: ${blank(b.payment.accountNumber, 'NUMER KONTA')}</p>
+  <p>3. Płatności przelewem na konto: <span class="nowrap">${blank(b.payment.accountNumber, 'NUMER KONTA')}</span></p>
   <p>4. Termin płatności faktury: ${blank(b.payment.paymentDays, 'X')} dni od wystawienia.</p>
   <p>5. Publikacja aplikacji w sklepach nastąpi po zaksięgowaniu pełnego wynagrodzenia.</p>
   <p>6. W przypadku opóźnienia w płatności Wykonawca ma prawo do naliczania odsetek ustawowych i wstrzymania prac.</p>
@@ -138,17 +126,17 @@ function renderPayment(b: ContractMobileBlocks, editorMode: boolean, activeSecti
 
 function renderRevisions(b: ContractMobileBlocks, editorMode: boolean, activeSection?: string | null): string {
     const attr = sectionAttr('revisions', editorMode, activeSection)
-    return `<div${attr}>${h2('§ 7 — POPRAWKI I ZMIANY')}
-  <p>1. W ramach wynagrodzenia Zamawiającemu przysługują ${blank(b.revisions.uiRounds, 'X')} rundy poprawek do projektu UI/UX oraz ${blank(b.revisions.appRounds, 'X')} rundy poprawek do gotowej aplikacji.</p>
+    return `<div${attr}>${clauseHeading(b.sections, 'revisions', 'POPRAWKI I ZMIANY')}
+  <p>1. W ramach wynagrodzenia Zamawiającemu przysługują ${blank(b.revisions.uiRounds, 'X')} ${countForm(b.revisions.uiRounds, REVISION_ROUNDS)} poprawek do projektu UI/UX oraz ${blank(b.revisions.appRounds, 'X')} ${countForm(b.revisions.appRounds, REVISION_ROUNDS)} poprawek do gotowej aplikacji.</p>
   <p>2. Przez rundę poprawek rozumie się zestaw uwag zgłoszonych w jednej wiadomości email.</p>
-  <p>3. Dodatkowe rundy poprawek: ${blank(b.revisions.extraHourRate, 'KWOTA')} zł netto / godzina.</p>
+  <p>3. Dodatkowe rundy poprawek: ${amountField(b.revisions.extraHourRate)} netto / godzina.</p>
   <p>4. Zmiany zakresu funkcjonalności wymagają aneksu do umowy i mogą wpłynąć na termin realizacji.</p>
 </div>`
 }
 
 function renderAcceptance(b: ContractMobileBlocks, editorMode: boolean, activeSection?: string | null): string {
     const attr = sectionAttr('acceptance', editorMode, activeSection)
-    return `<div${attr}>${h2('§ 8 — ODBIÓR I PRZEKAZANIE')}
+    return `<div${attr}>${clauseHeading(b.sections, 'acceptance', 'ODBIÓR I PRZEKAZANIE')}
   <p>1. Po wykonaniu prac Wykonawca udostępni aplikację Zamawiającemu w środowisku testowym (TestFlight dla iOS / Internal Track dla Android) w celu weryfikacji.</p>
   <p>2. Zamawiający zobowiązuje się do weryfikacji i zgłoszenia uwag w terminie ${blank(b.acceptance.reviewDays, 'X')} dni roboczych.</p>
   <p>3. Brak zgłoszenia uwag w terminie oznacza akceptację i upoważnia do wystawienia faktury końcowej.</p>
@@ -162,7 +150,7 @@ function renderAcceptance(b: ContractMobileBlocks, editorMode: boolean, activeSe
 
 function renderRepository(b: ContractMobileBlocks, editorMode: boolean, activeSection?: string | null): string {
     const attr = sectionAttr('repository', editorMode, activeSection)
-    return `<div${attr}>${h2('§ 9 — KOD ŹRÓDŁOWY I REPOZYTORIUM')}
+    return `<div${attr}>${clauseHeading(b.sections, 'repository', 'KOD ŹRÓDŁOWY I REPOZYTORIUM')}
   <p>1. Po zaksięgowaniu pełnego wynagrodzenia Wykonawca przekaże Zamawiającemu pełny kod źródłowy aplikacji w repozytorium Git (${esc(b.repository.note)}).</p>
   <p>2. Kod zostanie przekazany z historią commitów, plikiem README oraz instrukcją uruchomienia środowiska deweloperskiego.</p>
   <p>3. Zamawiający ma prawo do dalszego rozwijania aplikacji we własnym zakresie lub przez osoby trzecie po jej odbiorze.</p>
@@ -171,16 +159,16 @@ function renderRepository(b: ContractMobileBlocks, editorMode: boolean, activeSe
 
 function renderBackend(b: ContractMobileBlocks, editorMode: boolean, activeSection?: string | null): string {
     const attr = sectionAttr('backend', editorMode, activeSection)
-    return `<div${attr}>${h2('§ 10 — BACKEND I KOSZTY ZEWNĘTRZNE')}
+    return `<div${attr}>${clauseHeading(b.sections, 'backend', 'BACKEND I KOSZTY ZEWNĘTRZNE')}
   <p>1. Koszty utrzymania infrastruktury serwerowej (serwer, baza danych, CDN, usługi zewnętrzne) po dacie odbioru aplikacji ponosi wyłącznie Zamawiający.</p>
-  <p>2. Zamawiający przyjmuje do wiadomości orientacyjne miesięczne koszty utrzymania: ${blank(b.backend.monthlyCostsDesc, 'OPIS')}.</p>
+  <p>2. Zamawiający przyjmuje do wiadomości orientacyjne miesięczne koszty utrzymania: ${blank(b.backend.monthlyCostsDesc.trim().replace(/\.$/, ''), 'OPIS')}.</p>
   <p>3. Wykonawca ${blank(b.backend.hostingProvider, 'zapewnia / nie zapewnia')} hosting backendu w ramach niniejszej umowy.</p>
 </div>`
 }
 
 function renderGdpr(b: ContractMobileBlocks, editorMode: boolean, activeSection?: string | null): string {
     const attr = sectionAttr('gdpr', editorMode, activeSection)
-    return `<div${attr}>${h2('§ 11 — DANE OSOBOWE I RODO')}
+    return `<div${attr}>${clauseHeading(b.sections, 'gdpr', 'DANE OSOBOWE I RODO')}
   <p>1. Administratorem danych osobowych użytkowników aplikacji jest Zamawiający.</p>
   <p>2. Zamawiający odpowiada za wdrożenie polityki prywatności zgodnej z RODO — jej umieszczenie w aplikacji i w sklepach jest wymagane przez Apple i Google.</p>
   <p>3. Wykonawca wdroży w aplikacji mechanizmy techniczne umożliwiające realizację obowiązków wynikających z RODO, jednak nie ponosi odpowiedzialności za treść dokumentów prawnych dostarczonych przez Zamawiającego.</p>
@@ -189,7 +177,7 @@ function renderGdpr(b: ContractMobileBlocks, editorMode: boolean, activeSection?
 
 function renderCopyright(b: ContractMobileBlocks, editorMode: boolean, activeSection?: string | null): string {
     const attr = sectionAttr('copyright', editorMode, activeSection)
-    return `<div${attr}>${h2('§ 12 — PRAWA AUTORSKIE')}
+    return `<div${attr}>${clauseHeading(b.sections, 'copyright', 'PRAWA AUTORSKIE')}
   <p>1. Z chwilą zaksięgowania pełnego wynagrodzenia Wykonawca przenosi na Zamawiającego autorskie prawa majątkowe do wykonanej aplikacji, w tym do kodu źródłowego i projektu graficznego, na polach eksploatacji: utrwalanie, zwielokrotnianie, rozpowszechnianie, publiczne udostępnianie.</p>
   <p>2. Przeniesienie praw nie obejmuje elementów objętych licencjami osób trzecich (biblioteki open-source, frameworki, wtyczki, zasoby graficzne).</p>
   <p>3. Do czasu pełnej zapłaty wszelkie prawa do wykonanej aplikacji pozostają przy Wykonawcy.</p>
@@ -199,15 +187,15 @@ function renderCopyright(b: ContractMobileBlocks, editorMode: boolean, activeSec
 
 function renderConfidentiality(b: ContractMobileBlocks, editorMode: boolean, activeSection?: string | null): string {
     const attr = sectionAttr('confidentiality', editorMode, activeSection)
-    return `<div${attr}>${h2('§ 13 — POUFNOŚĆ')}
+    return `<div${attr}>${clauseHeading(b.sections, 'confidentiality', 'POUFNOŚĆ')}
   <p>1. Strony zobowiązują się do zachowania poufności wszelkich informacji uzyskanych w trakcie realizacji umowy.</p>
-  <p>2. Obowiązek poufności obowiązuje przez czas umowy oraz ${blank(b.confidentiality.years, 'X')} lata po jej zakończeniu.</p>
+  <p>2. Obowiązek poufności obowiązuje przez czas umowy oraz ${blank(b.confidentiality.years, 'X')} ${countForm(b.confidentiality.years, YEARS)} po jej zakończeniu.</p>
 </div>`
 }
 
 function renderWarranty(b: ContractMobileBlocks, editorMode: boolean, activeSection?: string | null): string {
     const attr = sectionAttr('warranty', editorMode, activeSection)
-    return `<div${attr}>${h2('§ 14 — ODPOWIEDZIALNOŚĆ I GWARANCJA')}
+    return `<div${attr}>${clauseHeading(b.sections, 'warranty', 'ODPOWIEDZIALNOŚĆ I GWARANCJA')}
   <p>1. Wykonawca gwarantuje poprawne działanie aplikacji na systemach iOS ${blank(b.warranty.iosMin, 'X')}+ i Android ${blank(b.warranty.androidMin, 'X')}+ w wersjach aktualnych na dzień odbioru.</p>
   <p>2. Wykonawca udziela gwarancji na okres ${blank(b.warranty.months, 'X')} miesięcy od odbioru.</p>
   <p>3. Gwarancja obejmuje usunięcie błędów wynikających z prac Wykonawcy w terminie ${blank(b.warranty.fixDays, 'X')} dni roboczych od zgłoszenia.</p>
@@ -216,13 +204,13 @@ function renderWarranty(b: ContractMobileBlocks, editorMode: boolean, activeSect
   <p style="margin-left:22px;">b) Zmian wprowadzonych przez Zamawiającego lub osoby trzecie po odbiorze</p>
   <p style="margin-left:22px;">c) Awarii infrastruktury serwerowej</p>
   <p style="margin-left:22px;">d) Odrzucenia aplikacji przez App Store lub Google Play z przyczyn leżących po stronie Zamawiającego</p>
-  <p>5. Łączna odpowiedzialność Wykonawcy ograniczona jest do wysokości wynagrodzenia z § 6.</p>
+  <p>5. Łączna odpowiedzialność Wykonawcy ograniczona jest do wysokości wynagrodzenia z ${clauseRef(b.sections, 'payment', 'niniejszej umowy')}.</p>
 </div>`
 }
 
 function renderTermination(b: ContractMobileBlocks, editorMode: boolean, activeSection?: string | null): string {
     const attr = sectionAttr('termination', editorMode, activeSection)
-    return `<div${attr}>${h2('§ 15 — ROZWIĄZANIE UMOWY')}
+    return `<div${attr}>${clauseHeading(b.sections, 'termination', 'ROZWIĄZANIE UMOWY')}
   <p>1. Każda ze Stron może rozwiązać umowę za ${blank(b.termination.noticeDays, 'X')}-dniowym pisemnym wypowiedzeniem.</p>
   <p>2. Rozwiązanie przez Zamawiającego z przyczyn niezależnych od Wykonawcy: Zamawiający zapłaci za prace już wykonane proporcjonalnie do postępu.</p>
   <p>3. Wykonawca może rozwiązać umowę ze skutkiem natychmiastowym w przypadku opóźnienia w płatności powyżej ${blank(b.termination.immediatePaymentDays, 'X')} dni lub braku współpracy Zamawiającego przez ponad ${blank(b.termination.noCoopDays, 'X')} dni.</p>
@@ -231,30 +219,11 @@ function renderTermination(b: ContractMobileBlocks, editorMode: boolean, activeS
 
 function renderGeneral(b: ContractMobileBlocks, editorMode: boolean, activeSection?: string | null): string {
     const attr = sectionAttr('general', editorMode, activeSection)
-    return `<div${attr}>${h2('§ 16 — POSTANOWIENIA KOŃCOWE')}
+    return `<div${attr}>${clauseHeading(b.sections, 'general', 'POSTANOWIENIA KOŃCOWE')}
   <p>1. W sprawach nieuregulowanych stosuje się Kodeks Cywilny.</p>
   <p>2. Zmiany umowy wymagają formy pisemnej pod rygorem nieważności.</p>
   <p>3. Spory rozstrzygane będą przez sąd właściwy dla siedziby Wykonawcy.</p>
   <p>4. Umowę sporządzono w dwóch jednobrzmiących egzemplarzach.</p>
-</div>`
-}
-
-function renderSignatures(b: ContractMobileBlocks): string {
-    return `<div style="border-top:1px solid #E2E8F0;margin-top:40px;padding-top:48px;">
-  <div class="two-col" style="gap:48px;text-align:center;">
-    <div>
-      <div style="text-transform:uppercase;font-size:11px;font-weight:700;letter-spacing:1px;color:#475569;margin-bottom:56px;">Wykonawca</div>
-      <div style="width:200px;border-bottom:1px solid #0F172A;margin:0 auto 8px;"></div>
-      <p style="margin:4px 0;">${blank(b.signatures.contractorName, 'IMIĘ NAZWISKO')}</p>
-      <p style="margin:4px 0;color:#475569;">Data: ${blank(b.signatures.contractorDate, 'DATA')}</p>
-    </div>
-    <div>
-      <div style="text-transform:uppercase;font-size:11px;font-weight:700;letter-spacing:1px;color:#475569;margin-bottom:56px;">Zamawiający</div>
-      <div style="width:200px;border-bottom:1px solid #0F172A;margin:0 auto 8px;"></div>
-      <p style="margin:4px 0;">${blank(b.signatures.clientName, 'IMIĘ NAZWISKO')}</p>
-      <p style="margin:4px 0;color:#475569;">Data: ${blank(b.signatures.clientDate, 'DATA')}</p>
-    </div>
-  </div>
 </div>`
 }
 
@@ -293,6 +262,16 @@ export function buildContractMobileHtml(
     const b = blocks
     const headerAttr = editorMode ? ` data-sq-section="header" style="cursor:pointer;"` : ''
     const sigAttr = editorMode ? ` data-sq-section="signatures" style="cursor:pointer;border-radius:4px;"` : ''
+    const { contractor, client } = b.parties
+    const header = renderNavyHeader(b.header, {
+        title: 'UMOWA O WYKONANIE APLIKACJI MOBILNEJ',
+        companyName: contractor.name,
+        editorMode,
+    })
+    const signatures = renderNavySignatures([
+        { role: 'Wykonawca', name: b.signatures.contractorName || contractor.name, date: b.signatures.contractorDate },
+        { role: 'Zamawiający', name: b.signatures.clientName || client.name, date: b.signatures.clientDate },
+    ])
     const sectionsHtml = b.sections.map(key => withPageBreakAfter(
         renderSection(key, b, editorMode, activeSection),
         b.pageBreakAfter.includes(key),
@@ -300,19 +279,14 @@ export function buildContractMobileHtml(
 
     return buildHtmlDocument({
         title: 'Umowa IT — Aplikacja mobilna',
-        css: buildNavyContractCss(editorMode, zoom, 7),
+        css: buildNavyContractCss({ editorMode, zoom, contractNumber: b.header.contractNumber, paragraphMargin: 7 }),
         body: `<main class="doc">
-  ${withPageBreakAfter(`<div${headerAttr}>${renderHeader(b)}${renderTitle(b)}</div>`, b.pageBreakAfter.includes('header'))}
+  ${withPageBreakAfter(`<div${headerAttr}>${header}</div>`, b.pageBreakAfter.includes('header'))}
   <div class="content" style="padding:1px 48px 40px;">
     ${sectionsHtml}
-    <div${sigAttr}>${renderSignatures(b)}</div>
+    <div${sigAttr}>${signatures}</div>
   </div>
-  <div style="background:#F8FAFC;border-top:1px solid #E2E8F0;">
-    <div class="bar-inner" style="text-align:center;padding-top:14px;padding-bottom:14px;">
-      <p style="margin:0;color:#475569;font-size:11px;">${esc(b.parties.contractor.name || 'NAZWA WYKONAWCY')} · ${esc(b.parties.contractor.email || 'EMAIL')} · ${esc(b.header.website || 'www.twoja-strona.pl')}</p>
-      <p style="margin:6px 0 0;color:#475569;font-size:11px;">Nr umowy: ${esc(b.header.contractNumber)}</p>
-    </div>
-  </div>
+  ${renderNavyFooter(b.header, [contractor.name, contractor.email])}
 </main>
 ${editorMode ? NAVY_CONTRACT_EDITOR_SCRIPT : ''}`,
     })

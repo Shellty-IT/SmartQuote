@@ -1,4 +1,5 @@
 import type { OfferItem } from '@/types';
+import { DEFAULT_VAT_RATE, round2, splitPrice } from '@/lib/pdf/money';
 
 export type TemplatePriceType = 'net' | 'gross';
 
@@ -20,10 +21,6 @@ const PRICE_BLOCK_CONFIG: Record<string, { key: string; defaultType: TemplatePri
     mobile_simple: { key: 'process', defaultType: 'net' },
     universal: { key: 'pricing', defaultType: 'net' },
 };
-
-function round2(value: number): number {
-    return Math.round(value * 100) / 100;
-}
 
 export function resolveTemplatePrice(
     blocks: unknown,
@@ -49,19 +46,7 @@ export function resolveTemplatePrice(
             ? 'gross'
             : config.defaultType;
     const vatRate = Number(record.vat);
-    const effectiveVatRate = Number.isFinite(vatRate) && vatRate >= 0 ? vatRate : 23;
-    const multiplier = 1 + effectiveVatRate / 100;
-
-    const net = type === 'net' ? override : round2(override / multiplier);
-    const gross = type === 'gross' ? override : round2(override * multiplier);
-
-    return {
-        gross,
-        net,
-        vat: round2(gross - net),
-        vatRate: effectiveVatRate,
-        type,
-    };
+    return splitPrice(override, type, Number.isFinite(vatRate) && vatRate >= 0 ? vatRate : DEFAULT_VAT_RATE);
 }
 
 export function syncSingleDisplayItemToTemplatePrice(

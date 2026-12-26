@@ -124,6 +124,7 @@ function BlockTemplateEditor<K extends OfferBlockTemplate>({ type, issuer }: Blo
     const offer = useMemo<OfferPreview>(() => ({
         number: 'SZABLON',
         title: 'Przykładowy dokument',
+        totalNet: 0,
         totalGross: 0,
         currency: 'PLN',
         paymentDays: 14,

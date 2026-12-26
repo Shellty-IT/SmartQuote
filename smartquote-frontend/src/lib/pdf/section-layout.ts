@@ -8,3 +8,7 @@ export function withPageBreakAfter(html: string, shouldBreak: boolean): string {
     if (!html || !shouldBreak) return html
     return `${html}\n${pageBreakAfterMarker()}`
 }
+
+export function sectionNumber(position: number): string {
+    return String(position).padStart(2, '0')
+}

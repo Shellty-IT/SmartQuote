@@ -37,7 +37,9 @@ interface StepDocumentTemplateProps<K extends OfferBlockTemplate> {
     client: Pick<Client, 'name' | 'company'> | null
     offerTitle: string
     onTitleChange: (title: string) => void
+    totalNet: number
     totalGross: number
+    validUntil: string
     paymentDays: number
     blocks: OfferBlocks[K]
     onBlocksChange: (blocks: OfferBlocks[K]) => void
@@ -48,7 +50,9 @@ export default function StepDocumentTemplate<K extends OfferBlockTemplate>({
     client,
     offerTitle,
     onTitleChange,
+    totalNet,
     totalGross,
+    validUntil,
     paymentDays,
     blocks,
     onBlocksChange,
@@ -62,12 +66,14 @@ export default function StepDocumentTemplate<K extends OfferBlockTemplate>({
     const offer = useMemo<OfferPreview>(() => ({
         number: 'PODGLĄD',
         title,
+        totalNet,
         totalGross,
         currency: 'PLN',
         paymentDays,
         createdAt: new Date().toISOString(),
+        validUntil: validUntil || null,
         client: { name: clientName, company: clientCompany },
-    }), [title, totalGross, paymentDays, clientName, clientCompany])
+    }), [title, totalNet, totalGross, validUntil, paymentDays, clientName, clientCompany])
 
     const offerContext = useMemo(
         () => ({ title, clientName, totalGross, currency: 'PLN' }),

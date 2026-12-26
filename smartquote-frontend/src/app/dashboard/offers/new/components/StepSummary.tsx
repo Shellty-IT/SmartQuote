@@ -1,6 +1,7 @@
 // src/app/dashboard/offers/new/components/StepSummary.tsx
 'use client';
 
+import { richTextToPlainText } from '@/lib/rich-text';
 import { formatCurrency, getInitials } from '@/lib/utils';
 import { useTranslations } from '@/i18n';
 import type { ExtendedOfferItem, OfferDetails, OfferTotalsData } from '../types';
@@ -18,6 +19,7 @@ interface StepSummaryProps {
 export default function StepSummary({ client, details, items, totals, uniqueVariants }: StepSummaryProps) {
     const tr = useTranslations('offerNew');
     const s = tr.summary;
+    const description = richTextToPlainText(details.description);
 
     return (
         <div>
@@ -54,10 +56,10 @@ export default function StepSummary({ client, details, items, totals, uniqueVari
                             <p className="text-foreground">{details.paymentDays}</p>
                         </div>
                     </div>
-                    {details.description && (
+                    {description && (
                         <div className="mt-4">
                             <p className="text-sm text-muted-foreground">{s.description}</p>
-                            <p className="text-foreground">{details.description}</p>
+                            <p className="whitespace-pre-line text-foreground">{description}</p>
                         </div>
                     )}
                 </div>

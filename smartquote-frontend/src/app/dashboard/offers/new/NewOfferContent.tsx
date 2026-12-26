@@ -113,7 +113,9 @@ export default function NewOfferContent() {
                         client={documentClient}
                         offerTitle={offerDetails.title}
                         onTitleChange={(v) => updateDetails('title', v)}
+                        totalNet={totals.totalNet}
                         totalGross={totals.totalGross}
+                        validUntil={offerDetails.validUntil}
                         paymentDays={offerDetails.paymentDays}
                         blocks={documentBlocks[templateType]}
                         onBlocksChange={(blocks) => updateDocumentBlocks(templateType, blocks)}

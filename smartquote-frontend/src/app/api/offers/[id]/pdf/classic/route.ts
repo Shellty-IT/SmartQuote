@@ -56,12 +56,12 @@ export async function GET(
         } catch { /* continue without company data */ }
     }
 
+    const recipient = offer.client ?? offer.lead
     const data: ClassicOfferData = {
         number: String(offer.number ?? ''),
         title: String(offer.title ?? ''),
         description: offer.description ?? null,
         terms: offer.terms ?? null,
-        status: String(offer.status ?? 'DRAFT'),
         totalNet: Number(offer.totalNet ?? 0),
         totalVat: Number(offer.totalVat ?? 0),
         totalGross: Number(offer.totalGross ?? 0),
@@ -70,15 +70,15 @@ export async function GET(
         paymentDays: Number(offer.paymentDays ?? 14),
         createdAt: offer.createdAt ?? new Date().toISOString(),
         client: {
-            type: String(offer.client?.type ?? 'PERSON'),
-            name: String(offer.client?.name ?? ''),
-            company: offer.client?.company ?? null,
-            nip: offer.client?.nip ?? null,
-            email: offer.client?.email ?? null,
-            phone: offer.client?.phone ?? null,
-            address: offer.client?.address ?? null,
-            city: offer.client?.city ?? null,
-            postalCode: offer.client?.postalCode ?? null,
+            type: String(recipient?.type ?? (recipient?.company ? 'COMPANY' : 'PERSON')),
+            name: String(recipient?.name ?? ''),
+            company: recipient?.company ?? null,
+            nip: recipient?.nip ?? null,
+            email: recipient?.email ?? null,
+            phone: recipient?.phone ?? null,
+            address: recipient?.address ?? null,
+            city: recipient?.city ?? null,
+            postalCode: recipient?.postalCode ?? null,
         },
         user: {
             name: profileName ?? offer.user?.name ?? null,
@@ -103,6 +103,7 @@ export async function GET(
                 discount: Number(item.discount ?? 0),
                 totalNet: Number(item.totalNet ?? 0),
                 variantName: item.variantName ?? null,
+                isOptional: Boolean(item.isOptional),
             }))
             : [],
     }
