@@ -11,6 +11,8 @@ export interface TableItem {
     totalNet: Decimal | number
     totalVat: Decimal | number
     totalGross: Decimal | number
+    description?: string | null
+    isOptional?: boolean
     variantName?: string | null
 }
 
@@ -36,7 +38,9 @@ export const pdfContentDisposition = (value: string): string => {
 export const money = (amount: Decimal | number, cur = 'PLN'): string => {
     const n = typeof amount === 'number' ? amount : Number(amount)
     if (!Number.isFinite(n)) return '-'
-    return n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + (cur ? ' ' + cur : '')
+    const formatted = n.toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
+    const symbol = cur === 'PLN' ? 'zł' : cur
+    return symbol ? `${formatted} ${symbol}` : formatted
 }
 
 export const date = (d: Date | string | null): string => {
@@ -60,25 +64,6 @@ export const dateTime = (d: Date | string | null): string => {
     const m = String(dt.getMinutes()).padStart(2, '0')
     const s = String(dt.getSeconds()).padStart(2, '0')
     return `${day}.${month}.${year} ${h}:${m}:${s}`
-}
-
-export const statusMap: Record<string, string> = {
-    DRAFT: 'Szkic',
-    SENT: 'Wysłana',
-    VIEWED: 'Wyświetlona',
-    NEGOTIATION: 'Negocjacje',
-    ACCEPTED: 'Zaakceptowana',
-    REJECTED: 'Odrzucona',
-    EXPIRED: 'Wygasła',
-}
-
-export const contractStatusMap: Record<string, string> = {
-    DRAFT: 'Szkic',
-    PENDING_SIGNATURE: 'Do podpisu',
-    ACTIVE: 'Aktywna',
-    COMPLETED: 'Zakończona',
-    TERMINATED: 'Rozwiązana',
-    EXPIRED: 'Wygasła',
 }
 
 const MAX_PDF_IMAGE_BYTES = 5 * 1024 * 1024

@@ -8,6 +8,12 @@ describe('PDF helpers', () => {
         )
     })
 
+    it('formats money the Polish way', () => {
+        expect(money(1234567.5)).toBe('1 234 567,50 zł')
+        expect(money(99, 'EUR')).toBe('99,00 EUR')
+        expect(money(1000, '')).toBe('1 000,00')
+    })
+
     it('does not print invalid numeric or date values', () => {
         expect(money(Number.NaN)).toBe('-')
         expect(money(Number.POSITIVE_INFINITY)).toBe('-')

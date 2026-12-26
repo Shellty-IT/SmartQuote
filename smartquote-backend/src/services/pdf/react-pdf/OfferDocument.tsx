@@ -1,7 +1,7 @@
 import React from 'react'
 import { Page, View, Text, Image, StyleSheet } from '@react-pdf/renderer'
 import { PDFOffer } from '../types'
-import { txt, money, date, statusMap, groupItemsByVariant, pdfImageDataUri } from '../helpers'
+import { txt, money, date, groupItemsByVariant, pdfImageDataUri } from '../helpers'
 import { HtmlContent } from './html-content'
 import './fonts'
 
@@ -121,6 +121,7 @@ const s = StyleSheet.create({
 
     tableHeaderCell: { color: WHITE, fontSize: 7, fontWeight: 'bold', fontFamily: 'DejaVu' },
     tableCell: { fontSize: 7, color: TEXT, fontFamily: 'DejaVu' },
+    itemDescription: { fontSize: 6, color: TEXT_LIGHT, fontFamily: 'DejaVu', marginTop: 1 },
 
     // ─── Variant summary ──────────────────────────────────────────────────────
     variantSummary: {
@@ -135,13 +136,13 @@ const s = StyleSheet.create({
         alignItems: 'center',
     },
     summaryLabel: { fontSize: 8, color: TEXT_LIGHT, fontFamily: 'DejaVu' },
-    summaryValue: { fontSize: 8, fontWeight: 'bold', color: TEXT, fontFamily: 'DejaVu', minWidth: 80, textAlign: 'right' },
+    summaryValue: { fontSize: 8, fontWeight: 'bold', color: TEXT, fontFamily: 'DejaVu', width: 90, textAlign: 'right' },
 
     // ─── Totals ───────────────────────────────────────────────────────────────
     totalsSection: { alignItems: 'flex-end', marginBottom: 12 },
     totalRow: { flexDirection: 'row', marginBottom: 3, gap: 8, alignItems: 'center' },
     totalLabel: { fontSize: 9, color: TEXT, fontFamily: 'DejaVu', minWidth: 60 },
-    totalValue: { fontSize: 9, fontWeight: 'bold', color: TEXT, fontFamily: 'DejaVu', minWidth: 100, textAlign: 'right' },
+    totalValue: { fontSize: 9, fontWeight: 'bold', color: TEXT, fontFamily: 'DejaVu', width: 110, textAlign: 'right' },
     grandTotalBox: {
         flexDirection: 'row',
         backgroundColor: PRIMARY,
@@ -153,7 +154,7 @@ const s = StyleSheet.create({
         minWidth: 280,
     },
     grandTotalLabel: { color: WHITE, fontSize: 8, fontWeight: 'bold', fontFamily: 'DejaVu', flex: 1, flexShrink: 0, minWidth: 140 },
-    grandTotalValue: { color: WHITE, fontSize: 8, fontWeight: 'bold', fontFamily: 'DejaVu', minWidth: 100, textAlign: 'right' },
+    grandTotalValue: { color: WHITE, fontSize: 8, fontWeight: 'bold', fontFamily: 'DejaVu', width: 110, textAlign: 'right' },
 
     // ─── Section label ────────────────────────────────────────────────────────
     sectionLabel: {
@@ -262,7 +263,6 @@ function MetaBar({ offer }: { offer: PDFOffer }) {
     const infos: [string, string][] = [
         ['Data', date(offer.createdAt)],
         ['Ważna do', date(offer.validUntil)],
-        ['Status', statusMap[offer.status] ?? offer.status],
         ['Płatność', `${offer.paymentDays} dni`],
     ]
     return (
@@ -324,11 +324,14 @@ function ItemsTable({ offer }: { offer: PDFOffer }) {
                                     wrap={false}
                                 >
                                     <View style={s.cellLp}><Text style={s.tableCell}>{idx + 1}</Text></View>
-                                    <View style={s.cellName}><Text style={s.tableCell}>{item.name}</Text></View>
-                                    <View style={s.cellQty}><Text style={s.tableCell}>{String(qty)}</Text></View>
+                                    <View style={s.cellName}>
+                                        <Text style={s.tableCell}>{item.name}{item.isOptional ? ' (opcjonalnie)' : ''}</Text>
+                                        {item.description ? <Text style={s.itemDescription}>{item.description}</Text> : null}
+                                    </View>
+                                    <View style={s.cellQty}><Text style={s.tableCell}>{qty.toLocaleString('pl-PL')}</Text></View>
                                     <View style={s.cellUnit}><Text style={s.tableCell}>{item.unit}</Text></View>
                                     <View style={s.cellPrice}><Text style={s.tableCell}>{money(unitPrice, '')}</Text></View>
-                                    <View style={s.cellVat}><Text style={s.tableCell}>{vatRate}%</Text></View>
+                                    <View style={s.cellVat}><Text style={s.tableCell}>{vatRate.toLocaleString('pl-PL')}%</Text></View>
                                     <View style={s.cellDiscount}>
                                         <Text style={s.tableCell}>{discount > 0 ? `${discount}%` : '-'}</Text>
                                     </View>
@@ -358,6 +361,8 @@ function ItemsTable({ offer }: { offer: PDFOffer }) {
 }
 
 function TotalsSection({ offer }: { offer: PDFOffer }) {
+    const defaultVariant = offer.items.find(item => item.variantName)?.variantName
+    const totalLabel = defaultVariant ? `Razem do zapłaty (wariant: ${defaultVariant}):` : 'Razem do zapłaty:'
     return (
         <View style={s.totalsSection} wrap={false}>
             <View style={s.totalRow}>
@@ -369,7 +374,7 @@ function TotalsSection({ offer }: { offer: PDFOffer }) {
                 <Text style={s.totalValue}>{money(offer.totalVat, offer.currency)}</Text>
             </View>
             <View style={s.grandTotalBox}>
-                <Text style={s.grandTotalLabel}>Razem do zapłaty:</Text>
+                <Text style={s.grandTotalLabel}>{totalLabel}</Text>
                 <Text style={s.grandTotalValue}>{money(offer.totalGross, offer.currency)}</Text>
             </View>
         </View>
@@ -418,8 +423,8 @@ export function OfferDocumentPage({ offer }: { offer: PDFOffer }) {
                 <TotalsSection offer={offer} />
 
                 {offer.terms ? (
-                    <View style={{ marginBottom: 12 }} wrap={false}>
-                        <Text style={s.sectionLabel}>Warunki:</Text>
+                    <View style={{ marginBottom: 12 }}>
+                        <Text style={s.sectionLabel} minPresenceAhead={40}>Warunki:</Text>
                         <HtmlContent html={offer.terms} textColor={TEXT_LIGHT} />
                     </View>
                 ) : null}

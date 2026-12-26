@@ -26,6 +26,7 @@ export interface PDFOfferItem {
     totalNet: Decimal;
     totalVat: Decimal;
     totalGross: Decimal;
+    isOptional: boolean;
     variantName: string | null;
 }
 

@@ -95,11 +95,11 @@ export interface CreateOfferInput {
 
 export interface UpdateOfferInput {
     title?: string;
-    description?: string;
+    description?: string | null;
     status?: 'DRAFT' | 'SENT' | 'VIEWED' | 'NEGOTIATION' | 'ACCEPTED' | 'REJECTED' | 'EXPIRED';
-    validUntil?: Date | string;
-    notes?: string;
-    terms?: string;
+    validUntil?: Date | string | null;
+    notes?: string | null;
+    terms?: string | null;
     paymentDays?: number;
     requireAuditTrail?: boolean;
     items?: OfferItemInput[];
@@ -137,11 +137,12 @@ export interface CreateContractInput {
 }
 
 export interface UpdateContractInput {
+    clientId?: string;
     title?: string;
     description?: string;
     status?: 'DRAFT' | 'PENDING_SIGNATURE' | 'ACTIVE' | 'COMPLETED' | 'TERMINATED' | 'EXPIRED';
-    startDate?: Date | string;
-    endDate?: Date | string;
+    startDate?: Date | string | null;
+    endDate?: Date | string | null;
     signedAt?: Date | string;
     terms?: string;
     paymentTerms?: string;
